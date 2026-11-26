@@ -142,6 +142,36 @@ export async function publishDentbirdBlocked(orgId: string, deviceName: string, 
   }
 }
 
+/**
+ * 서버 PC 의 덴트버드 전용 창이 꺼져 있습니다 — 센터에 종·푸시 (2026-11-26).
+ * ★ 멈춘 것은 아닙니다 — 다음 주문에 일꾼이 다시 띄웁니다. 그 주문이 늦거나 로그인에서
+ *   설 수 있어 **미리** 알립니다. 치과에는 아무것도 안 갑니다.
+ */
+export async function publishDentbirdClosed(orgId: string, deviceName: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const title = '덴트버드 창이 꺼져 있습니다 — 다음 FlowTemp 주문이 늦을 수 있습니다';
+    const body =
+      `${deviceName} — 다음 주문에 스스로 다시 띄우지만, 로그인을 다시 물으면 그 주문이 멈춥니다. ` +
+      '서버 PC 에서 창을 띄워 로그인된 화면인지 봐 주세요.';
+    const link = '/design/devices';
+
+    await admin.from('notifications').insert({
+      org_id: orgId,
+      channel: 'in_app',
+      status: 'sent',
+      event_type: 'device.dentbird_closed',
+      title,
+      body,
+      link,
+      payload: { deviceName },
+    });
+    await sendPushToOrgs(new Map([[orgId, { title, body, link, tag: 'dentbird-closed' }]]));
+  } catch (error) {
+    console.error('[events] 덴트버드 창 꺼짐 알림 실패', error);
+  }
+}
+
 export async function publishDesignStall(orderId: string, note: string | null): Promise<void> {
   try {
     const admin = createAdminClient();

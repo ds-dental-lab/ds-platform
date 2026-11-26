@@ -199,6 +199,27 @@ export function justBlocked(
   return dentbirdBlocked(next) && !dentbirdBlocked(prev);
 }
 
+/**
+ * 서버 PC 의 덴트버드 전용 창이 **꺼진 채로 있는가** (2026-11-26).
+ *
+ * ★ 창이 꺼져도 다음 주문에 일꾼이 다시 띄웁니다. 그런데 그 주문은 그만큼 늦고, 새 창이
+ *   로그인을 다시 물으면 거기서 섭니다. 전에는 꺼져 있어도 아무 알림이 없어 기기 화면을
+ *   열어 봐야만 알았습니다.
+ * ★ 일꾼이 3분 넘게 꺼져 있을 때만 상태 문구를 '창 꺼짐' 으로 **시작**합니다(_health).
+ *   재부팅 직후 창이 뜨기 전의 잠깐('꺼짐')에는 안 울립니다.
+ */
+export function dentbirdClosed(status: { dentbird?: string } | null | undefined): boolean {
+  return !!status?.dentbird?.startsWith('창 꺼짐');
+}
+
+/** 이번 보고에서 **처음** 꺼진 것으로 굳었는가 */
+export function justClosed(
+  prev: { dentbird?: string } | null | undefined,
+  next: { dentbird?: string } | null | undefined,
+): boolean {
+  return dentbirdClosed(next) && !dentbirdClosed(prev);
+}
+
 /** 이번 보고에서 **처음** 풀렸는가 — 1분마다 같은 알림이 쌓이지 않게 */
 export function justLoggedOut(prev: DeviceStatus | null | undefined, next: DeviceStatus | null | undefined): boolean {
   return dentbirdLoggedOut(next) && !dentbirdLoggedOut(prev);

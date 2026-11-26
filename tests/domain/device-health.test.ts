@@ -16,6 +16,8 @@ import {
   justLoggedOut,
   dentbirdBlocked,
   justBlocked,
+  dentbirdClosed,
+  justClosed,
 } from '@/server/domain/device-health';
 
 const now = Date.parse('2026-10-16T05:00:00Z');
@@ -197,5 +199,20 @@ describe('퇴근한 치과 PC 는 고장이 아닙니다 (2026-11-16)', () => {
     // 꺼지기 20분 전의 오류는 단서라 보입니다
     const justBefore = [{ at: '2026-11-16T08:30:00Z', level: 'error', message: '프린터 연결 끊김' }];
     expect(splitEvents(justBefore, 'offline', evening, offAt).shown).toHaveLength(1);
+  });
+});
+
+describe('덴트버드 창 꺼짐 알림 (2026-11-26)', () => {
+  it("'창 꺼짐' 으로 시작할 때만 — 잠깐의 '꺼짐' 은 아니다", () => {
+    expect(dentbirdClosed({ dentbird: '창 꺼짐 — 전용 창이 없습니다' })).toBe(true);
+    expect(dentbirdClosed({ dentbird: '꺼짐' })).toBe(false);
+    expect(dentbirdClosed({ dentbird: '켜짐' })).toBe(false);
+    expect(dentbirdClosed(null)).toBe(false);
+  });
+
+  it('처음 굳은 보고에만 알린다', () => {
+    expect(justClosed({ dentbird: '꺼짐' }, { dentbird: '창 꺼짐 — x' })).toBe(true);
+    expect(justClosed({ dentbird: '창 꺼짐 — x' }, { dentbird: '창 꺼짐 — x' })).toBe(false);
+    expect(justClosed({ dentbird: '창 꺼짐 — x' }, { dentbird: '켜짐' })).toBe(false);
   });
 });

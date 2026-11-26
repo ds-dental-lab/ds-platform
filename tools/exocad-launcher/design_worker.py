@@ -130,6 +130,8 @@ def download(files: list[dict], folder: Path) -> None:
 
 #: 덴트버드 창이 못 쓰는 상태를 본 때 — 그 뒤 잠시 일감을 안 잡습니다
 _session_bad_at = 0.0
+#: 전용 창이 없는 것을 처음 본 때 (0 = 떠 있음) — 3분 넘으면 센터에 알립니다 (2026-11-26)
+_window_off_since = 0.0
 
 
 #: 일감 처리 중에 서버에 다시 물을 때 쓰는 주소·기기 열쇠 (main 이 채움)
@@ -282,7 +284,8 @@ _doing = "대기"
 def _health() -> dict:
     """설계 PC 상태 — 덴트버드 창은 **붙지 않고** 크롬 목록만 봅니다(창이 앞으로 안 튀게)"""
     from watch_common import _age  # noqa: PLC0415
-    from dentbird_web import PORT  # noqa: PLC0415
+    from dentbird_web import PORT, window_word  # noqa: PLC0415
+    global _window_off_since
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/list", timeout=3) as r:
             tabs = json.loads(r.read().decode("utf-8", "replace"))
@@ -293,8 +296,11 @@ def _health() -> dict:
             dentbird = "켜짐"
         else:
             dentbird = "덴트버드 페이지 없음"
+        _window_off_since = 0.0
     except Exception:  # noqa: BLE001
-        dentbird = "꺼짐"
+        if not _window_off_since:
+            _window_off_since = time.time()
+        dentbird = window_word(_window_off_since, time.time())
     # ★ 쉬는 동안 읽어 본 것이 '풀림' 이면 그 말이 먼저 — 서버가 이 말로 알림을 보냅니다
     if _login_lost:
         dentbird = f"로그인 풀림 — {_login_lost}"

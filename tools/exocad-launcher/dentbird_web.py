@@ -72,6 +72,22 @@ def worker_wants() -> bool:
         return False
 
 
+#: 전용 창이 이만큼 꺼져 있으면 센터에 알립니다. 재부팅 직후 창이 뜨기 전의 잠깐은 넘깁니다
+WINDOW_OFF_ALERT_SECONDS = 180
+
+
+def window_word(off_since: float, now: float) -> str:
+    """
+    전용 창이 없을 때 상태판에 적을 말 (2026-11-26).
+
+    ★ 서버는 **'창 꺼짐' 으로 시작하는 말**을 처음 본 순간 센터에 알립니다(domain/device-health).
+      3분이 안 됐으면 그냥 '꺼짐' — 일꾼이 막 켜져 창을 띄우는 중일 수 있습니다.
+    """
+    if off_since and now - off_since >= WINDOW_OFF_ALERT_SECONDS:
+        return "창 꺼짐 — 덴트버드 전용 창이 없습니다 (다음 주문에 다시 띄웁니다)"
+    return "꺼짐"
+
+
 def alive() -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/version", timeout=2):

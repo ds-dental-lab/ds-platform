@@ -13,6 +13,8 @@ import { deviceFromRequest } from '@/server/repositories/device-link';
 import { cleanVersion } from '@/server/domain/agent';
 import {
   dentbirdBlocked,
+  dentbirdClosed,
+  justClosed,
   dentbirdLoggedOut,
   justBlocked,
   justLoggedOut,
@@ -20,7 +22,7 @@ import {
   sanitizeStatus,
   type DeviceStatus,
 } from '@/server/domain/device-health';
-import { publishDentbirdBlocked, publishDentbirdLoggedOut } from '@/server/events/auto-print';
+import { publishDentbirdBlocked, publishDentbirdClosed, publishDentbirdLoggedOut } from '@/server/events/auto-print';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,11 +61,14 @@ export async function POST(request: Request) {
   // ★ 크롬에 **처음** 못 붙게 된 보고도 같습니다 (2026-11-11)
   let loggedOut = false;
   let blocked = false;
-  if (dentbirdLoggedOut(next) || dentbirdBlocked(next)) {
+  // ★ 전용 창이 꺼진 채로 굳은 **첫** 보고도 같습니다 (2026-11-26)
+  let closed = false;
+  if (dentbirdLoggedOut(next) || dentbirdBlocked(next) || dentbirdClosed(next)) {
     const { data: before } = await admin.from('clinic_devices').select('status').eq('id', device.id).maybeSingle();
     const prev = (before as { status: DeviceStatus | null } | null)?.status;
     loggedOut = justLoggedOut(prev, next);
     blocked = justBlocked(prev, next);
+    closed = justClosed(prev, next);
   }
 
   const { error } = await admin.from('clinic_devices').update(patch).eq('id', device.id);
@@ -77,6 +82,7 @@ export async function POST(request: Request) {
 
   if (loggedOut) await publishDentbirdLoggedOut(device.clinicOrgId, device.name, next.dentbird ?? '');
   if (blocked) await publishDentbirdBlocked(device.clinicOrgId, device.name, next.dentbird ?? '');
+  if (closed) await publishDentbirdClosed(device.clinicOrgId, device.name);
 
   return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
 }
