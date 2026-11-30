@@ -39,6 +39,7 @@ import { publishOrderCreated } from '@/server/events';
 import { getProsthesisCatalog } from '@/server/repositories/prosthesis';
 import { getHolidayMap } from '@/server/repositories/holiday';
 import { syncAutoJob } from '@/server/repositories/auto-print';
+import { dropOrderShell } from '@/server/services/order-shell';
 
 // ---------- 입력 모양 ----------
 
@@ -390,15 +391,16 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
 
   if (itemError || !savedItems) {
     // 주문만 남으면 안 되므로 되돌립니다
-    await supabase.from('orders').delete().eq('id', order.id);
-    return { ok: false, error: `보철물 저장에 실패했습니다: ${itemError?.message}` };
+    // ★ 사용자 열쇠의 delete 는 0줄을 지우고 조용했습니다 — 실제로 치우고, 못 치우면 알립니다 (2026-11-30)
+    const left = await dropOrderShell(order.id);
+    return { ok: false, error: `보철물 저장에 실패했습니다: ${itemError?.message}${left}` };
   }
 
   // 브릿지 묶음 저장 — 못 넣으면 주문을 되돌리고 알립니다 (2026-11-24, 제작옵션과 같은 처리)
   const bridgeFailure = await saveBridges(supabase, order.id, savedItems, input, catalog);
   if (bridgeFailure) {
-    await supabase.from('orders').delete().eq('id', order.id);
-    return { ok: false, error: `브릿지 연결 저장에 실패했습니다: ${bridgeFailure}` };
+    const left = await dropOrderShell(order.id);
+    return { ok: false, error: `브릿지 연결 저장에 실패했습니다: ${bridgeFailure}${left}` };
   }
 
   // 제작옵션 저장 (명세서 §4.2.8)
@@ -416,8 +418,8 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
     */
     const { error: optionError } = await supabase.from('order_options').insert(optionRows);
     if (optionError) {
-      await supabase.from('orders').delete().eq('id', order.id);
-      return { ok: false, error: `제작옵션 저장에 실패했습니다: ${optionError.message}` };
+      const left = await dropOrderShell(order.id);
+      return { ok: false, error: `제작옵션 저장에 실패했습니다: ${optionError.message}${left}` };
     }
   }
 

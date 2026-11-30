@@ -38,6 +38,8 @@ import { isValidShade } from '@/server/domain/shade';
 import { publishOrderCreated } from '@/server/events';
 import { carryBridges } from '@/server/domain/bridge';
 import { loadOrderOptions, OPTIONS_UNREAD } from '@/server/services/order';
+import { dropOrderShell } from '@/server/services/order-shell';
+import { lacksImplantInfo } from '@/server/domain/implant';
 
 const BUCKET = 'order-files';
 
@@ -206,6 +208,20 @@ export async function requestRemake(input: RemakeInput): Promise<RemakeResult> {
       };
     }
 
+    // ★ 임플란트로 바꾸는데 임플란트 정보가 없으면 **만들기 전에** 막습니다 (2026-11-30).
+    //   리메이크 화면에는 제조사·종류를 넣는 칸이 없습니다 — DB 가 뒤에서 막으면 껍데기가 남습니다.
+    if (lacksImplantInfo({
+      typeCode,
+      isPontic: base.is_pontic,
+      manufacturer: base.implant_manufacturer,
+      type: base.implant_type,
+    })) {
+      return {
+        ok: false,
+        error: `${base.tooth_number}번 — 임플란트로 바꾸려면 임플란트 정보가 필요합니다. 리메이크 말고 새 주문으로 넣어 주세요`,
+      };
+    }
+
     const system = change.shadeSystem ?? base.shade_system;
     if (system) {
       for (const shade of [change.shadeCervical, change.shadeIncisal]) {
@@ -357,8 +373,9 @@ export async function requestRemake(input: RemakeInput): Promise<RemakeResult> {
   const { error: itemError } = await supabase.from('order_items').insert(rows);
 
   if (itemError) {
-    await supabase.from('orders').delete().eq('id', remake.id);
-    return { ok: false, error: `보철물을 옮기지 못했습니다: ${itemError.message}` };
+    // ★ 사용자 열쇠의 delete 는 0줄을 지우고 조용했습니다 — 실제로 치우고, 못 치우면 알립니다 (2026-11-30)
+    const left = await dropOrderShell(remake.id);
+    return { ok: false, error: `보철물을 옮기지 못했습니다: ${itemError.message}${left}` };
   }
 
   // ---------- 브릿지 묶음 · 제작옵션 ----------
@@ -366,8 +383,8 @@ export async function requestRemake(input: RemakeInput): Promise<RemakeResult> {
   // ★ 못 넣으면 리메이크를 무르고 알립니다 — 묶음이나 옵션이 빠진 채 접수되면
   //   디자인이 낱개로 나갑니다.
   const undo = async (what: string, why: string): Promise<RemakeResult> => {
-    await supabase.from('orders').delete().eq('id', remake.id);
-    return { ok: false, error: `${what} 옮기지 못해 리메이크를 만들지 않았습니다. 다시 해 주세요: ${why}` };
+    const left = await dropOrderShell(remake.id);
+    return { ok: false, error: `${what} 옮기지 못해 리메이크를 만들지 않았습니다. 다시 해 주세요: ${why}${left}` };
   };
 
   const carried = carryBridges(

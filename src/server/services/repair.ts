@@ -27,6 +27,7 @@ import { publishRepairRequested } from '@/server/events';
 import { todayInKst } from '@/server/domain/week';
 import { defaultDueDate, checkDueDate } from '@/server/domain/due-date';
 import { getHolidayMap } from '@/server/repositories/holiday';
+import { dropOrderShell } from '@/server/services/order-shell';
 
 export interface RepairInput {
   orderId: string;
@@ -234,8 +235,8 @@ export async function requestRepair(input: RepairInput): Promise<RepairResult> {
 
   if (itemError) {
     // 항목 없는 리페어 주문이 남으면 안 됩니다
-    await supabase.from('orders').delete().eq('id', repair.id);
-    return { ok: false, error: `보철물을 옮기지 못했습니다: ${itemError.message}` };
+    const left = await dropOrderShell(repair.id);
+    return { ok: false, error: `보철물을 옮기지 못했습니다: ${itemError.message}${left}` };
   }
 
   // 수거요청 — 고칠 보철물을 기공소가 가져가야 합니다

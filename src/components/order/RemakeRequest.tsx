@@ -326,7 +326,14 @@ export default function RemakeRequest({
                                   다만 임플란트는 남습니다 — 같은 지르코니아라도
                                   스크류 구멍 유무가 다릅니다 (domain/prosthesis).
                               */}
-                              {changeOptions(prosthesisCatalog, item.type_code, item.material_code).map(
+                              {/*
+                                ★ 임플란트가 아니던 치아에는 임플란트를 안 보여 줍니다 (2026-11-30).
+                                  이 화면에는 제조사·종류를 넣는 칸이 없어, 고르면 저장에서 막힙니다
+                                  (그때 빈 리메이크가 여섯 줄 남았습니다). 서버도 같은 것을 막습니다.
+                              */}
+                              {changeOptions(prosthesisCatalog, item.type_code, item.material_code)
+                                .filter((opt) => opt.typeCode !== 'implant' || item.type_code === 'implant')
+                                .map(
                                 (opt) => (
                                   <option
                                     key={`${opt.typeCode}|${opt.materialCode}`}

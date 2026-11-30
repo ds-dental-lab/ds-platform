@@ -184,3 +184,22 @@ export function formatSelection(
 
   return parts.filter(Boolean).join(' ');
 }
+
+/**
+ * 이 줄이 임플란트 정보 없이 임플란트로 들어가려 하는가 (2026-11-30).
+ *
+ * ★ DB 의 order_items_implant_required 와 **같은 규칙**입니다 — 임플란트인데 폰틱이 아니면
+ *   제조사·종류가 있어야 합니다.
+ * ★ 왜 여기에도 — 리메이크 화면에서 크라운을 임플란트로 바꾸면 임플란트 정보가 없는 채로
+ *   DB 까지 가서 거기서 막혔습니다. 그때는 **주문 껍데기가 이미 만들어진 뒤**라, 치식도
+ *   파일도 없는 리메이크가 접수 칸에 남았습니다 (운영 6건). 만들기 전에 봅니다.
+ */
+export function lacksImplantInfo(row: {
+  typeCode: string;
+  isPontic: boolean;
+  manufacturer: string | null | undefined;
+  type: string | null | undefined;
+}): boolean {
+  if (row.typeCode !== 'implant' || row.isPontic) return false;
+  return !row.manufacturer || !row.type;
+}
