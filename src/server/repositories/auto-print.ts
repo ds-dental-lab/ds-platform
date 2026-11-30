@@ -1307,6 +1307,12 @@ export async function matchWaitingJob(
    * 같은 치식으로 기다리는 주문이 둘이어도 헷갈리지 않습니다. 치식은 그래도 견줍니다.
    */
   expectedOrderId?: string | null,
+  /**
+   * 크라운 파일 이름에 든 주문번호 (2026-11-30). 설계 일꾼이 올리는 스캔 이름 앞에 붙여서
+   * 내보낸 이름에 따라옵니다. 있으면 **그 주문만** 봅니다 — 이름표가 바뀐 뒤 늦게 떨어진
+   * 크라운이 치식만 같은 다른 치과 주문으로 가지 않게.
+   */
+  expectedOrderNo?: string | null,
 ): Promise<{ ok: true; orderId: string; token: string } | { ok: false; error: string }> {
   const { matchWaiting } = await import('@/server/domain/auto-print');
   const { issueExocadToken } = await import('@/server/exocad/token');
@@ -1333,7 +1339,7 @@ export async function matchWaitingJob(
   */
   const { data, error } = await admin
     .from('orders')
-    .select('id, order_items(tooth_number, type_code), auto_jobs(step)')
+    .select('id, order_no, order_items(tooth_number, type_code), auto_jobs(step)')
     .is('deleted_at', null)
     .not('status', 'in', '(completed,cancelled)')
     .order('created_at', { ascending: false })
@@ -1344,6 +1350,7 @@ export async function matchWaitingJob(
   type Job = { step: string };
   type Row = {
     id: string;
+    order_no: string;
     order_items: { tooth_number: number; type_code: string }[] | null;
     /**
      * ★★★ **배열이 아니라 객체로 옵니다.** auto_jobs 는 order_id 가 unique 라
@@ -1379,6 +1386,7 @@ export async function matchWaitingJob(
     })
     .map((r) => ({
       orderId: r.id,
+      orderNo: r.order_no,
       /*
         ★★ **FlowTemp 품목의 치식만** 셉니다 (2026-10-15). 이제 FlowTemp 는
           크라운과 같은 주문에 들어옵니다. 15 크라운 + 16 크라운·FlowTemp 면
@@ -1387,9 +1395,15 @@ export async function matchWaitingJob(
       teeth: (r.order_items ?? []).filter((i) => i.type_code === 'auto_temp').map((i) => i.tooth_number),
     }));
 
-  const pool = expectedOrderId ? jobs.filter((j) => j.orderId === expectedOrderId) : jobs;
+  let pool = expectedOrderId ? jobs.filter((j) => j.orderId === expectedOrderId) : jobs;
   if (expectedOrderId && pool.length === 0) {
     return { ok: false, error: '이름표의 주문이 FlowTemp 를 기다리는 중이 아닙니다' };
+  }
+  if (expectedOrderNo) {
+    pool = pool.filter((j) => j.orderNo === expectedOrderNo);
+    if (pool.length === 0) {
+      return { ok: false, error: `파일 이름의 주문(${expectedOrderNo})이 FlowTemp 를 기다리는 중이 아닙니다` };
+    }
   }
   const picked = matchWaiting(pool, designTeeth);
   if (!picked.ok) return { ok: false, error: picked.why };
@@ -1578,6 +1592,13 @@ export async function claimNextDesign(
     )
     .eq('step', 'waiting_design')
     .is('orders.deleted_at', null)
+    /*
+      ★★ 끝난 일감은 **읽을 때부터** 뺍니다 (2026-11-30). 취소된 주문·포기한 설계는 이 줄에
+        영영 남습니다(그때 5개). 오래된 것부터 20개만 읽으니, 그런 줄이 20개 차면 새 주문이
+        **오류도 알림도 없이** 일꾼 눈에 안 보이고 모든 치과의 FlowTemp 가 섭니다.
+    */
+    .not('orders.status', 'in', '(completed,cancelled)')
+    .or('design_stage.is.null,design_stage.neq.ended')
     .order('created_at', { ascending: true })
     .limit(20);
   if (error) return { ok: false, error: error.message };

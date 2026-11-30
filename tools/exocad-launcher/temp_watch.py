@@ -175,8 +175,14 @@ def handle(stl: Path, base: str, token: str) -> None:
     # ★ 설계 일꾼의 이름표가 맞으면 그 주문으로 (2026-10-16 점검)
     import export_tag  # noqa: PLC0415
     tag = export_tag.read()
-    expected = tag["orderId"] if export_tag.fits(tag, looked.teeth) else None
-    body = {"teeth": looked.teeth, **({"orderId": expected} if expected else {})}
+    # ★ 파일 이름의 주문번호와 이름표를 함께 봅니다 (2026-11-30) — 늦은 파일이 다른 주문으로 가지 않게
+    how, body = export_tag.route(stl.name, tag, looked.teeth)
+    if how == "skip":
+        say(f"  안 올립니다 — {body['why']}")
+        return
+    if tag and tag.get("orderNo") and not export_tag.order_no_in(stl.name):
+        say("  이름에 주문번호가 없습니다 — 이름표·치식으로 찾습니다")
+    expected = body.get("orderId")
 
     last = ""
     for attempt in range(1, DELIVER_TRIES + 1):

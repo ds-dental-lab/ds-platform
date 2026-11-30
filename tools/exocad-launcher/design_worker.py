@@ -202,6 +202,9 @@ def _handle(job: dict, spend: bool) -> None:
         say(f"작업치 {prep.name} · 대합치 {anta.name}")
         # ★ obj(메딧 기본)는 STL 로 바꿔 올립니다 (2026-10-22)
         prep, anta = to_stl(prep), to_stl(anta)
+        # ★ 주문번호를 이름 앞에 붙여 올립니다 — 내보낸 크라운 이름에 따라와 늦은 파일을 가립니다 (2026-11-30)
+        prep = export_tag.named(job["orderNo"], prep, folder / "_named")
+        anta = export_tag.named(job["orderNo"], anta, folder / "_named")
 
         run([prep, anta], abutments, say=say, mark=mark, pontics=pontics)
         # ★ 브릿지는 지대치마다 값을 넣고 **그 뒤에** 합칩니다 — 합치면 패널이 잠깁니다 (2026-10-28 실측)
@@ -234,7 +237,7 @@ def _handle(job: dict, spend: bool) -> None:
             export_tag.clear()
             # ★ 이름표 — 지켜보기가 이 크라운을 이 주문에 붙입니다 (2026-10-16 점검).
             #   브릿지는 유닛 전부(지대치+폰틱) — 내보낸 파일 이름의 범위(25-27)와 맞춥니다
-            export_tag.write(order_id, teeth)
+            export_tag.write(order_id, teeth, job["orderNo"])
         clicked = export(attach(), abutments, spend, say=say, units=teeth)
         if not clicked:
             mark("stalled", "시험으로 돌렸습니다 — 내보내기 직전에서 멈췄습니다 (--no-export)")

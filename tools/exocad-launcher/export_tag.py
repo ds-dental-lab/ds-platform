@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import time
 from pathlib import Path
 
@@ -29,12 +31,65 @@ PATH = Path(os.environ.get("APPDATA", Path.home())) / "DenFlow" / "launcher" / "
 MAX_AGE = 30 * 60
 
 
-def write(order_id: str, teeth: list[int]) -> None:
+def write(order_id: str, teeth: list[int], order_no: str = "") -> None:
     PATH.parent.mkdir(parents=True, exist_ok=True)
     PATH.write_text(
-        json.dumps({"orderId": order_id, "teeth": sorted(teeth), "at": time.time()}, ensure_ascii=False),
+        json.dumps({"orderId": order_id, "orderNo": order_no, "teeth": sorted(teeth), "at": time.time()},
+                   ensure_ascii=False),
         encoding="utf-8",
     )
+
+
+# ---------- 파일 이름의 주문번호 (2026-11-30) ----------
+#
+# ★★ 왜 — 이름표만으로는 **늦게 떨어진 크라운**을 못 가립니다. A 를 내보냈는데 10분 안에 안
+#   떨어지면 일꾼은 A 를 멈춤으로 두고 B 를 시작해 이름표를 B 로 바꿉니다. 그 뒤에 A 의 파일이
+#   떨어지면, 치식이 같을 때(둘 다 36번) **A 환자의 크라운이 B 치과에서 뽑힙니다.**
+#   치과가 둘이 되면서 치식이 겹칠 일이 늘었습니다.
+# ★ 그래서 덴트버드에 올리는 스캔 이름 앞에 주문번호를 붙입니다. 덴트버드는 내보낸 크라운에
+#   작업치 스캔 이름을 그대로 씁니다(…-upperjaw_27-27-crown.stl) — 주문번호가 따라옵니다.
+# ★ 따라오지 않으면(이름이 잘리거나 바뀌면) 옛 방식(이름표·치식)으로 갑니다 — 막지 않습니다.
+
+ORDER_NO = re.compile(r"ORD-\d{6}-\d{3}")
+
+
+def named(order_no: str, path: Path, into: Path) -> Path:
+    """주문번호를 앞에 붙인 사본. 원본은 그대로 둡니다"""
+    into.mkdir(parents=True, exist_ok=True)
+    dest = into / f"{order_no}__{path.name}"
+    shutil.copy2(path, dest)
+    return dest
+
+
+def order_no_in(name: str) -> str | None:
+    """파일 이름에 든 주문번호 — 없으면 None"""
+    m = ORDER_NO.search(name)
+    return m.group(0) if m else None
+
+
+def route(file_name: str, tag: dict | None, teeth: list[int]) -> tuple[str, dict]:
+    """
+    떨어진 크라운을 어디로 보낼지.
+
+    돌려주는 것: ("send", 서버에 보낼 몸통) 또는 ("skip", {"why": 까닭})
+      ★ 이름의 주문번호가 이름표와 다르면 **안 보냅니다** — 다른 주문의 늦은 파일입니다.
+      ★ 이름에 번호가 있고 이름표가 없으면 그 번호의 주문으로만 보냅니다(서버가 그 주문만 봅니다).
+      ★ 이름에 번호가 없으면 옛 방식 그대로입니다.
+    """
+    no = order_no_in(file_name)
+    if no and tag and tag.get("orderNo"):
+        if tag["orderNo"] != no:
+            return "skip", {"why": f"다른 주문({no})의 늦은 파일입니다 — 지금 이름표는 {tag['orderNo']}"}
+        body = {"teeth": teeth, "orderNo": no}
+        if fits(tag, teeth):
+            body["orderId"] = tag["orderId"]
+        return "send", body
+    if no:
+        return "send", {"teeth": teeth, "orderNo": no}
+    body = {"teeth": teeth}
+    if fits(tag, teeth):
+        body["orderId"] = tag["orderId"]
+    return "send", body
 
 
 def read() -> dict | None:

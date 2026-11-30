@@ -21,14 +21,16 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.refusal;
   const device = auth.device;
 
-  const body = (await request.json().catch(() => ({}))) as { teeth?: unknown; orderId?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { teeth?: unknown; orderId?: unknown; orderNo?: unknown };
   const teeth = Array.isArray(body.teeth)
     ? body.teeth.filter((t): t is number => Number.isInteger(t))
     : [];
 
   // ★ 설계 일꾼이 붙인 이름표가 있으면 그 주문만 봅니다 (2026-10-16)
   const orderId = typeof body.orderId === 'string' ? body.orderId : null;
-  const result = await matchWaitingJob(device.clinicOrgId, teeth, orderId);
+  // ★ 크라운 파일 이름에 든 주문번호 (2026-11-30) — 모양이 맞을 때만 씁니다
+  const orderNo = typeof body.orderNo === 'string' && /^ORD-\d{6}-\d{3}$/.test(body.orderNo) ? body.orderNo : null;
+  const result = await matchWaitingJob(device.clinicOrgId, teeth, orderId, orderNo);
 
   return Response.json(result, {
     status: result.ok ? 200 : 400,
