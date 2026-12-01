@@ -148,7 +148,7 @@ function Header({ loggedIn }: { loggedIn: boolean }) {
       <div className={`${WRAP} flex h-[68px] items-center max-[359px]:px-4`}>
         {/* 320px 에서는 로고가 로그인 단추에 닿아 보여 조금 줄입니다 */}
         <span className="origin-left max-[359px]:scale-[0.88]">
-          <DenFlowLogo markHeight={28} fontSize={21} gap={11} />
+          <DenFlowLogo brochure fontSize={25} />
         </span>
         <nav className="ml-auto flex items-center gap-1 sm:gap-7">
           <a href="#why" className={link}>모델리스</a>
@@ -185,26 +185,15 @@ function Hero() {
       <div className={`${WRAP} grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1fr_minmax(0,360px)] lg:gap-16 lg:py-24`}>
         <div>
           {/*
-            ★ 첫 줄은 가볍게, 둘째 줄은 무겁게.
-              없어지는 것(인상재·석고 모델)은 가는 글씨로, 얻는 것(보철)은 굵은 글씨로.
-              색으로 한 마디만 칠하던 것을 글씨 굵기로 바꿨습니다.
+            ★ 첫 줄은 가볍게, 둘째 줄은 무겁게 — 색 대신 글씨 굵기로 가릅니다.
           */}
           <h1 data-reveal className="break-keep text-[27px] leading-[1.22] tracking-[-0.045em] sm:text-[40px] lg:text-[50px]">
-            <span className="block font-light text-[#5B6C7D]">인상재도, 석고 모델도 없이</span>
-            <span className="block font-extrabold">스캔 한 번으로 보철까지</span>
+            {/* ★ 제목은 브로셔의 표어입니다 (사용자 2026-12-01). 전의 제목(인상재도, 석고 모델도 없이 / 스캔 한 번으로 보철까지)은 뺐습니다 */}
+            <span className="block font-light text-[#5B6C7D]">스캔 다음은,</span>
+            <span className="block font-extrabold">덴플로우가 맡습니다</span>
           </h1>
 
-          <p
-            data-reveal
-            style={{ transitionDelay: '90ms' }}
-            className="mt-7 max-w-[520px] break-keep text-[15px] leading-[1.75] tracking-[-0.01em] text-[#3D4E60] sm:text-[17px]"
-          >
-            구강스캐너로 뜬 데이터를 그대로 설계하고 제작합니다.
-            <br />
-            모델을 뜨러 환자를 다시 부를 일이 없고,
-            <br />
-            <b className="font-bold text-[#14263A]">진행은 화면에서 바로 보입니다.</b>
-          </p>
+          {/* ★ 제목 아래 설명 글은 없습니다 (사용자 2026-12-01 — "문구를 없애줘"). 제목 다음이 바로 단추입니다 */}
 
           <div data-reveal style={{ transitionDelay: '180ms' }} className="mt-9 flex flex-wrap gap-3">
             <a
@@ -656,7 +645,7 @@ function Footer() {
     <footer className="border-t border-[#E3E8EB] bg-white">
       <div className={`${WRAP} flex flex-col gap-5 py-10 sm:flex-row sm:items-start`}>
         <div>
-          <DenFlowLogo markHeight={22} fontSize={17} />
+          <DenFlowLogo brochure fontSize={20} />
           <p className="mt-3 text-[14px] text-[#5B6C7D]">
             {SITE.tagline} · {SITE.tel}
           </p>

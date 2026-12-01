@@ -33,6 +33,13 @@ export interface DenFlowLogoProps {
   /** 마크와 글자 사이 (px) */
   gap?: number;
   className?: string;
+  /**
+   * 브로셔와 같은 로고 (사용자 2026-12-01 — "홈페이지 로고 브로셔랑 통일").
+   * 마크 없이 글자만, Den 은 짙은 회색·Flow 는 파랑, 둘 다 굵게.
+   * 색은 인쇄용 브로셔 파일에서 잰 값입니다 (#363639 · #4365A4).
+   * ★ 홈페이지에만 씁니다 — 로그인·사이드바는 전의 마크 로고 그대로입니다.
+   */
+  brochure?: boolean;
 }
 
 export default function DenFlowLogo({
@@ -40,7 +47,21 @@ export default function DenFlowLogo({
   fontSize = 17,
   gap = 10,
   className,
+  brochure = false,
 }: DenFlowLogoProps) {
+  if (brochure) {
+    return (
+      <span
+        aria-label="DenFlow"
+        className={'inline-flex items-baseline whitespace-nowrap font-extrabold leading-none tracking-[-0.035em] ' + (className ?? '')}
+        style={{ fontSize }}
+      >
+        <span className="text-[#363639]">Den</span>
+        <span className="text-[#4365A4]">Flow</span>
+      </span>
+    );
+  }
+
   return (
     <span className={'inline-flex items-center ' + (className ?? '')} style={{ gap }}>
       <DenFlowMark height={markHeight} />
