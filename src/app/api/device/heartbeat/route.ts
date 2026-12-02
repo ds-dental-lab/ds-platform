@@ -15,6 +15,8 @@ import {
   dentbirdBlocked,
   dentbirdClosed,
   justClosed,
+  creditsLow,
+  justCreditsLow,
   dentbirdLoggedOut,
   justBlocked,
   justLoggedOut,
@@ -22,7 +24,12 @@ import {
   sanitizeStatus,
   type DeviceStatus,
 } from '@/server/domain/device-health';
-import { publishDentbirdBlocked, publishDentbirdClosed, publishDentbirdLoggedOut } from '@/server/events/auto-print';
+import {
+  publishCreditsLow,
+  publishDentbirdBlocked,
+  publishDentbirdClosed,
+  publishDentbirdLoggedOut,
+} from '@/server/events/auto-print';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,12 +70,15 @@ export async function POST(request: Request) {
   let blocked = false;
   // ★ 전용 창이 꺼진 채로 굳은 **첫** 보고도 같습니다 (2026-11-26)
   let closed = false;
-  if (dentbirdLoggedOut(next) || dentbirdBlocked(next) || dentbirdClosed(next)) {
+  // ★ 남은 내보내기 횟수가 **처음** 모자라진 보고도 같습니다 (2026-12-02)
+  let low = false;
+  if (dentbirdLoggedOut(next) || dentbirdBlocked(next) || dentbirdClosed(next) || creditsLow(next)) {
     const { data: before } = await admin.from('clinic_devices').select('status').eq('id', device.id).maybeSingle();
     const prev = (before as { status: DeviceStatus | null } | null)?.status;
     loggedOut = justLoggedOut(prev, next);
     blocked = justBlocked(prev, next);
     closed = justClosed(prev, next);
+    low = justCreditsLow(prev, next);
   }
 
   const { error } = await admin.from('clinic_devices').update(patch).eq('id', device.id);
@@ -83,6 +93,7 @@ export async function POST(request: Request) {
   if (loggedOut) await publishDentbirdLoggedOut(device.clinicOrgId, device.name, next.dentbird ?? '');
   if (blocked) await publishDentbirdBlocked(device.clinicOrgId, device.name, next.dentbird ?? '');
   if (closed) await publishDentbirdClosed(device.clinicOrgId, device.name);
+  if (low) await publishCreditsLow(device.clinicOrgId, device.name, next.credits ?? 0);
 
   return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
 }

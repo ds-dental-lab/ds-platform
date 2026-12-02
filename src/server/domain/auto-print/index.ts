@@ -243,6 +243,13 @@ function toGroup(members: DesignTooth[]): DesignGroup {
 /** 일꾼이 남기는 말 '47번 마진선이 꼬입니다' — 치아 번호를 꺼내 치과 안내에 씁니다 */
 const MARGIN_TWIST = /(\d{2}(?:, ?\d{2})*)번 마진선이 꼬입니다/;
 
+/**
+ * 일꾼이 남기는 말 '위아래 스캔이 맞물리지 않아' — 교합(바이트)이 없거나 어긋난 스캔 (2026-12-02).
+ * ★ 설계 화면이 교합 거리 칸을 잠급니다. 전에는 그 조정만 건너뛰고 **그대로 출력까지** 갔습니다 —
+ *   교합이 높은 임시치아가 나옵니다. 이제는 멈추고 치과에 다시 찍어 달라고 합니다 (사용자 결정).
+ */
+const BITE_OPEN = /위아래 스캔이 맞물리지 않/;
+
 export type StallKind = 'unsupported' | 'unreadable' | 'scan' | 'credits' | 'setup' | 'transient';
 
 export function stallKind(note: string | null | undefined): StallKind {
@@ -250,6 +257,7 @@ export function stallKind(note: string | null | undefined): StallKind {
   // ★ 마진선이 꼬임 = 그 치아의 스캔이 모자람 (2026-11-04 하악 47 두 건 — 지대치가 가는 조각만 찍혀 마진선이
   //   언더컷을 가로지름). 선을 고쳐도 크라운 바닥이 안 맞아 다시 스캔해야 합니다. 맨 앞에서 가립니다
   if (MARGIN_TWIST.test(n)) return 'scan';
+  if (BITE_OPEN.test(n)) return 'scan';
   // ★ 묶음 여럿은 아직 자동으로 못 하는 것 — 다시 걸어 봐야 같은 자리 (2026-10-26)
   // ★ 브릿지는 2026-10-28 부터 자동 — 남는 것은 결손 자리에 이름표가 없을 때(사람이 폰틱을 찍어야)와
   //   의뢰서가 이상할 때(떨어진 크라운 둘인데 연결 표시) 뿐. 둘 다 다시 걸어도 같습니다
@@ -447,6 +455,10 @@ export function stallAdvice(note: string | null | undefined): StallAdvice {
   const twist = n.match(MARGIN_TWIST);
   if (twist) {
     return { what: `${twist[1]}번 마진이 스캔에 잘 안 보입니다`, todo: '그 치아를 다시 스캔해 올려 주세요' };
+  }
+  // ★ 교합이 안 맞물림 — 무엇을 다시 찍어야 하는지 말해 줍니다 (2026-12-02)
+  if (BITE_OPEN.test(n)) {
+    return { what: '위아래 스캔이 서로 맞물려 있지 않습니다', todo: '교합(바이트)을 다시 스캔해 올려 주세요' };
   }
   // ★ 스캔은 치과가 고칠 수 있는 것 — 다시 올리면 저절로 이어집니다 (2026-10-21)
   if (stallKind(n) === 'scan') {

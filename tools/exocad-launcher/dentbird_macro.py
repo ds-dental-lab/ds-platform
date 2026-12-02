@@ -945,6 +945,10 @@ def export(d, want: list[int], spend: bool, say=print, units: list[int] | None =
     if not got["clicked"]:
         raise Stop("내보내기 단추를 못 눌렀습니다")
     say("내보내기를 눌렀습니다 — 내려받기 폴더로 떨어집니다")
+    # ★ 누른 뒤 남는 횟수를 적어 둡니다 — 일꾼이 서버에 알려, 5건 아래면 센터에 종이 울립니다 (2026-12-02).
+    #   0 이 되면 모든 치과의 FlowTemp 가 서는데 미리 아는 장치가 없었습니다.
+    from dentbird_web import quota_after, save_quota  # noqa: PLC0415
+    save_quota(quota_after(got.get("left"), got.get("cost")), got.get("total"))
     return True
 
 

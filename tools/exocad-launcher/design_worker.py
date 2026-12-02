@@ -209,8 +209,16 @@ def _handle(job: dict, spend: bool) -> None:
         run([prep, anta], abutments, say=say, mark=mark, pontics=pontics)
         # ★ 브릿지는 지대치마다 값을 넣고 **그 뒤에** 합칩니다 — 합치면 패널이 잠깁니다 (2026-10-28 실측)
         say("설계값을 맞춥니다 — 내면 · 교합/인접 · 최소 두께")
+        import dentbird_params  # noqa: PLC0415
+        dentbird_params.ADAPT_SKIPPED.clear()  # 앞 건에서 남은 것을 비움
         try:
             apply_each(attach(), abutments, say=say, proximal=len(teeth) == 1)
+            # ★★ 교합을 못 맞췄으면 **내보내지 않고 멈춥니다** (사용자 결정 2026-12-02).
+            #   위아래 스캔이 안 맞물려 있으면 설계 화면이 교합 거리 칸을 잠급니다. 전에는 그 조정만 건너뛰고
+            #   출력까지 갔습니다 — 교합이 높은 임시치아가 환자 입에 들어갑니다. 서버가 이 말을 '스캔 문제' 로
+            #   읽어 치과에 "교합을 다시 스캔해 올려 주세요" 를 보내고, 다시 올리면 저절로 이어집니다.
+            if "occlusal" in dentbird_params.ADAPT_SKIPPED:
+                raise Stop("위아래 스캔이 맞물리지 않아 교합을 맞추지 못했습니다 — 교합(바이트)을 다시 스캔해 올려 주세요")
             report = []
             if len(teeth) > 1:
                 # ★ 밤 실행과 같은 브릿지 규칙 (docs/bridge_rules.md, 2026-11-06 사용자 "서버 PC 일꾼에도 늘리기 넣어줘"):
@@ -326,6 +334,8 @@ def _health() -> dict:
         # ★ 이 PC 가 맡은 것만 — 서버 PC 에는 exocad 지켜보기가 없습니다 (2026-10-20)
         "watchers": {n: min(_age(n), 999999) for n in _expected_scripts() if n != "design_worker"},
         "doing": _doing,
+        # ★ 마지막 내보내기 뒤 남은 횟수 — 못 읽었으면 안 보냅니다 (2026-12-02)
+        **({"credits": q} if (q := __import__("dentbird_web").read_quota()) is not None else {}),
     }
 
 

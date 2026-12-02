@@ -172,6 +172,36 @@ export async function publishDentbirdClosed(orgId: string, deviceName: string): 
   }
 }
 
+/**
+ * 설계 서비스의 남은 내보내기 횟수가 모자랍니다 — 센터에만 (2026-12-02).
+ * ★ 0 이 되면 모든 치과의 FlowTemp 가 섭니다. 그 전에 한 번 알립니다.
+ */
+export async function publishCreditsLow(orgId: string, deviceName: string, left: number): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const title =
+      left <= 0
+        ? 'FlowTemp 내보내기 횟수가 다 떨어졌습니다 — 다음 주문부터 멈춥니다'
+        : `FlowTemp 내보내기가 ${left}건 남았습니다 — 떨어지면 모든 치과가 멈춥니다`;
+    const body = `${deviceName} — 설계 서비스의 요금제에서 횟수를 채워 주세요.`;
+    const link = '/design/devices';
+
+    await admin.from('notifications').insert({
+      org_id: orgId,
+      channel: 'in_app',
+      status: 'sent',
+      event_type: 'device.credits_low',
+      title,
+      body,
+      link,
+      payload: { deviceName, left },
+    });
+    await sendPushToOrgs(new Map([[orgId, { title, body, link, tag: 'credits-low' }]]));
+  } catch (error) {
+    console.error('[events] 남은 내보내기 횟수 알림 실패', error);
+  }
+}
+
 export async function publishDesignStall(orderId: string, note: string | null): Promise<void> {
   try {
     const admin = createAdminClient();

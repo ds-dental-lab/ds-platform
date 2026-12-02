@@ -52,6 +52,38 @@ BATCH_FLAG = STATE / "batch_running.json"
 BATCH_FLAG_STALE = 40 * 60
 
 
+#: 마지막 내보내기 때 읽은 남은 횟수 — 일꾼이 서버에 알려 모자라면 센터에 종이 울립니다 (2026-12-02)
+QUOTA_FILE = STATE / "dentbird_quota.json"
+
+
+def quota_after(left, cost) -> int | None:
+    """내보내기를 누른 **뒤** 남는 횟수. 남은 횟수를 못 읽었으면(무제한) None"""
+    if left is None:
+        return None
+    try:
+        spent = 1 if cost is None else int(cost)
+        return max(0, int(left) - spent)
+    except (TypeError, ValueError):
+        return None
+
+
+def save_quota(left: int | None, total=None) -> None:
+    if left is None:
+        return
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        QUOTA_FILE.write_text(json.dumps({"left": int(left), "total": total, "at": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def read_quota() -> int | None:
+    try:
+        return int(json.loads(QUOTA_FILE.read_text(encoding="utf-8"))["left"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def batch_running() -> bool:
     try:
         return BATCH_FLAG.is_file() and time.time() - BATCH_FLAG.stat().st_mtime < BATCH_FLAG_STALE

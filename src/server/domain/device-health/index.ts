@@ -130,6 +130,8 @@ export interface DeviceStatus {
   missing?: string[];
   /** 지금 하는 일 — '대기' · '디자인 중' 등 (주문 번호까지만, 환자 이름 없음) */
   doing?: string;
+  /** 설계 PC — 설계 서비스의 남은 내보내기 횟수. 마지막 내보내기 때 읽은 값 (없으면 모르는 것) */
+  credits?: number;
 }
 
 const str = (v: unknown, max: number): string | undefined =>
@@ -168,7 +170,29 @@ export function sanitizeStatus(raw: unknown): DeviceStatus {
   }
   const doing = str(r.doing, 80);
   if (doing) out.doing = doing;
+  if (typeof r.credits === 'number' && Number.isFinite(r.credits) && r.credits >= 0 && r.credits < 100000) {
+    out.credits = Math.round(r.credits);
+  }
   return out;
+}
+
+/**
+ * 남은 내보내기 횟수가 이 아래면 센터에 알립니다 (2026-12-02).
+ * ★ 0 이 되면 일꾼이 내보내기를 누르지 않고 멈춥니다 — 잘못된 물건은 안 나가지만 그 순간부터
+ *   **모든 치과의 FlowTemp 가 섭니다.** 미리 아는 장치가 없었습니다.
+ */
+export const CREDITS_LOW = 5;
+
+export function creditsLow(status: DeviceStatus | null | undefined): boolean {
+  return typeof status?.credits === 'number' && status.credits <= CREDITS_LOW;
+}
+
+/**
+ * 이번 보고에서 **처음** 모자라졌는가 — 1분마다 같은 알림이 쌓이지 않게.
+ * ★ 앞 보고에 횟수가 없었으면(옛 일꾼·처음 보고) 모자란 것으로 보지 않았던 것 — 한 번 알립니다.
+ */
+export function justCreditsLow(prev: DeviceStatus | null | undefined, next: DeviceStatus | null | undefined): boolean {
+  return creditsLow(next) && !creditsLow(prev);
 }
 
 /**
