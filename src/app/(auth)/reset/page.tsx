@@ -238,217 +238,317 @@ export default function ResetPasswordPage() {
     router.refresh();
   }
 
+  // 왼쪽 순서에서 지금 자리 — 메일 → 번호 → 새 비밀번호 (다 끝나면 셋 다 지난 것)
+  const at = step === 'email' ? 0 : step === 'code' ? 1 : step === 'password' ? 2 : 3;
+  const heading =
+    step === 'email'
+      ? '가입한 이메일을 알려 주세요'
+      : step === 'code'
+        ? '메일로 온 번호를 넣어 주세요'
+        : step === 'password'
+          ? '새 비밀번호를 정해 주세요'
+          : '비밀번호를 바꿨습니다';
+
   return (
-    <div className="auth-stage">
+    <div className="su-stage">
       <style>{css}</style>
+      {/* ★ 글꼴·색·짜임은 가입 화면과 같습니다 (2026-12-02 — 가입 화면을 새로 짜며 따라 맞춤) */}
+      <link
+        rel="stylesheet"
+        precedence="default"
+        href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      />
 
-      <div className="auth-card">
-        <div className="auth-logo">
-          <DenFlowLogo markHeight={26} fontSize={24} />
+      <aside className="su-side">
+        <Link href="/" className="su-home" aria-label="덴플로우 홈페이지로">
+          <DenFlowLogo brochure onDark fontSize={24} />
+        </Link>
+
+        <div className="su-pitch">
+          <h1 className="su-title">
+            <span>비밀번호를</span>
+            <b>다시 정합니다</b>
+          </h1>
+
+          {/* 메일 → 번호 → 새 비밀번호는 진짜 순서라 번호를 붙입니다. 지금 자리에 줄이 그어집니다 */}
+          <ol className="su-steps">
+            {[
+              ['이메일', '가입할 때 쓴 주소를 넣습니다.'],
+              ['번호 확인', '그 주소로 간 번호를 넣습니다.'],
+              ['새 비밀번호', '새로 정하면 바로 로그인하실 수 있습니다.'],
+            ].map(([name, note], i) => (
+              <li key={name} className={i === at ? 'now' : i < at ? 'past' : ''} aria-current={i === at ? 'step' : undefined}>
+                <b>{name}</b>
+                <span>{note}</span>
+              </li>
+            ))}
+          </ol>
         </div>
+      </aside>
 
-        <h1 className="auth-title">{step === 'done' ? '비밀번호를 바꿨습니다' : '비밀번호 찾기'}</h1>
-        <p className="auth-lead">
-          {step === 'email' && '가입할 때 쓴 이메일로 비밀번호 재설정 메일을 보내 드립니다.'}
-          {step === 'code' && '메일에 번호가 있으면 그대로 넣고, 없으면 메일 속 링크를 눌러 주세요.'}
-          {step === 'password' && '새 비밀번호를 정해 주세요.'}
-          {step === 'done' && '새 비밀번호로 로그인해 주세요.'}
-        </p>
+      <main className="su-main">
+        <div className="su-form">
+          <h2 className="su-h2">{heading}</h2>
+          <p className="su-lead">
+            {step === 'email' && '그 주소로 비밀번호를 다시 정할 번호를 보내 드립니다.'}
+            {step === 'code' && '메일에 번호가 있으면 그대로 넣고, 없으면 메일 속 링크를 눌러 주세요.'}
+            {step === 'password' && `${MIN_PASSWORD}자 이상으로 정해 주세요.`}
+            {step === 'done' && '새 비밀번호로 로그인해 주세요.'}
+          </p>
 
-        <div className="auth-fields">
+          <div className="su-group">
+            {step === 'email' && (
+              <label className="su-field">
+                <span className="su-label">이메일 (로그인 아이디)</span>
+                <input
+                  className="su-ctl"
+                  type="email"
+                  value={email}
+                  autoComplete="username"
+                  autoFocus
+                  onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && sendCode()}
+                />
+              </label>
+            )}
+
+            {step === 'code' && (
+              <label className="su-field">
+                <span className="su-label">메일로 온 번호</span>
+                <input
+                  className="su-ctl su-code"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={MAX_CODE}
+                  value={code}
+                  autoComplete="one-time-code"
+                  autoFocus
+                  onChange={(e) => setCode(normalizeCode(e.target.value))}
+                  onKeyDown={(e) => e.key === 'Enter' && verify()}
+                />
+              </label>
+            )}
+
+            {step === 'password' && (
+              <>
+                <label className="su-field">
+                  <span className="su-label">새 비밀번호</span>
+                  <span className="su-pw">
+                    <input
+                      className="su-ctl"
+                      type={showPw ? 'text' : 'password'}
+                      value={password}
+                      autoComplete="new-password"
+                      autoFocus
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="su-eye"
+                      aria-label={showPw ? '비밀번호 가리기' : '비밀번호 보기'}
+                      aria-pressed={showPw}
+                      onClick={() => setShowPw(!showPw)}
+                    >
+                      <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                        <path d="M1.8 10S4.7 4.8 10 4.8 18.2 10 18.2 10 15.3 15.2 10 15.2 1.8 10 1.8 10Z" />
+                        <circle cx="10" cy="10" r="2.6" />
+                      </svg>
+                    </button>
+                  </span>
+                </label>
+
+                {/* ★ 적합성 막대 (사용자 요청 2026-09-14) — 안내만, 막지 않습니다 */}
+                {password && (
+                  <div className={`su-meter lv${strength.level}`} aria-live="polite">
+                    <span className="su-bars" aria-hidden="true">
+                      {[1, 2, 3, 4].map((n) => (
+                        <i key={n} className={n <= strength.level ? 'on' : ''} />
+                      ))}
+                    </span>
+                    <b>{strength.label}</b>
+                  </div>
+                )}
+
+                <label className="su-field">
+                  <span className="su-label">새 비밀번호 한 번 더</span>
+                  <input
+                    className={'su-ctl' + (confirmMismatch ? ' bad' : '')}
+                    type={showPw ? 'text' : 'password'}
+                    value={confirm}
+                    autoComplete="new-password"
+                    aria-invalid={confirmMismatch || undefined}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && save()}
+                  />
+                </label>
+                {confirmMismatch && <p className="su-bad">비밀번호가 서로 다릅니다</p>}
+              </>
+            )}
+          </div>
+
+          {notice && step === 'code' && <p className="su-notice">{notice}</p>}
+          {error && (
+            <p className="su-err" role="alert">
+              {error}
+            </p>
+          )}
+
           {step === 'email' && (
-            <input
-              className="ctl"
-              type="email"
-              placeholder="가입한 이메일"
-              value={email}
-              autoComplete="username"
-              autoFocus
-              onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendCode()}
-            />
+            <button className="su-btn" onClick={sendCode} disabled={loading}>
+              {loading ? '보내는 중…' : '번호 받기'}
+            </button>
           )}
 
           {step === 'code' && (
-            <input
-              className="ctl code"
-              type="text"
-              inputMode="numeric"
-              placeholder="인증번호"
-              maxLength={MAX_CODE}
-              value={code}
-              autoFocus
-              onChange={(e) => setCode(normalizeCode(e.target.value))}
-              onKeyDown={(e) => e.key === 'Enter' && verify()}
-            />
+            <>
+              <button className="su-btn" onClick={verify} disabled={loading}>
+                {loading ? '확인하는 중…' : '번호 확인'}
+              </button>
+
+              <button className="su-btn-ghost" onClick={sendCode} disabled={loading || cooldown > 0}>
+                {resendLabel(cooldown)}
+              </button>
+            </>
           )}
 
           {step === 'password' && (
-            <>
-              <div className="pw-wrap">
-                <input
-                  className="ctl"
-                  type={showPw ? 'text' : 'password'}
-                  placeholder={`새 비밀번호 (${MIN_PASSWORD}자 이상)`}
-                  value={password}
-                  autoComplete="new-password"
-                  autoFocus
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="eye"
-                  aria-label="비밀번호 표시"
-                  onClick={() => setShowPw(!showPw)}
-                >
-                  <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="M1.8 10S4.7 4.8 10 4.8 18.2 10 18.2 10 15.3 15.2 10 15.2 1.8 10 1.8 10Z" />
-                    <circle cx="10" cy="10" r="2.6" />
-                  </svg>
-                </button>
-              </div>
+            <button className="su-btn" onClick={save} disabled={loading}>
+              {loading ? '바꾸는 중…' : '비밀번호 바꾸기'}
+            </button>
+          )}
 
-              {/* ★ 적합성 막대 (사용자 요청 2026-09-14) — 안내만, 막지 않습니다 */}
-              {password && (
-                <div className={`pw-meter lv${strength.level}`} aria-live="polite">
-                  <span className="pw-meter-name">비밀번호 적합성</span>
-                  <span className="pw-bars" aria-hidden="true">
-                    {[1, 2, 3, 4].map((n) => (
-                      <i key={n} className={n <= strength.level ? 'on' : ''} />
-                    ))}
-                  </span>
-                  <b>{strength.label}</b>
-                </div>
-              )}
+          {step === 'done' && (
+            <Link href="/login" className="su-btn su-btn-link">
+              로그인하기
+            </Link>
+          )}
 
-              <input
-                className={'ctl' + (confirmMismatch ? ' bad' : '')}
-                type={showPw ? 'text' : 'password'}
-                placeholder="새 비밀번호 확인"
-                value={confirm}
-                autoComplete="new-password"
-                onChange={(e) => setConfirm(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && save()}
-              />
-              {confirmMismatch && <p className="pw-mismatch">비밀번호가 서로 다릅니다</p>}
-            </>
+          {step !== 'done' && (
+            <p className="su-foot">
+              <Link href="/login" className="su-link">
+                로그인으로 돌아가기
+              </Link>
+            </p>
           )}
         </div>
-
-        {notice && step === 'code' && <p className="auth-notice">{notice}</p>}
-        {error && <p className="auth-err">{error}</p>}
-
-        {step === 'email' && (
-          <button className="btn-primary" onClick={sendCode} disabled={loading}>
-            {loading ? '보내는 중…' : '인증번호 받기'}
-          </button>
-        )}
-
-        {step === 'code' && (
-          <>
-            <button className="btn-primary" onClick={verify} disabled={loading}>
-              {loading ? '확인 중…' : '확인'}
-            </button>
-
-            <button
-              className="btn-ghost"
-              onClick={sendCode}
-              disabled={loading || cooldown > 0}
-            >
-              {resendLabel(cooldown)}
-            </button>
-          </>
-        )}
-
-        {step === 'password' && (
-          <button className="btn-primary" onClick={save} disabled={loading}>
-            {loading ? '저장 중…' : '비밀번호 바꾸기'}
-          </button>
-        )}
-
-        {step === 'done' && (
-          <Link href="/login" className="btn-primary btn-link">
-            로그인하기
-          </Link>
-        )}
-
-        {step !== 'done' && (
-          <p className="auth-join">
-            <Link href="/login" className="link strong">
-              로그인으로 돌아가기
-            </Link>
-          </p>
-        )}
-      </div>
+      </main>
     </div>
   );
 }
 
+// ★ 가입 화면(signup/page.tsx)의 것과 같은 이름·같은 값입니다. 한쪽을 고치면 다른 쪽도 맞춥니다.
 const css = `
-.auth-stage{
-  --surface:#FFFFFF; --line-2:#DDE2EA; --ink:#1A2130; --ink-2:#4A5567;
-  --brand:#1279E8; --brand-dark:#0F68C9; --danger:#D8453F; --bg:#F4F6F9;
-  min-height:100vh; background:var(--bg); color:var(--ink);
-  display:grid; place-items:center; padding:24px;
-  font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;
+.su-stage{
+  --navy:#16324F; --ink:#14263A; --ink-2:#3D4E60; --ink-3:#5B6C7D; --porcelain:#F3F6F7; --line:#C9D3D9;
+  --blue:#1279E8; --blue-dark:#0F68C9; --danger:#C2372F;
+  min-height:100vh; display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr);
+  background:#fff; color:var(--ink);
+  font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Segoe UI','Malgun Gothic',sans-serif;
 }
-.auth-card{
-  width:100%; max-width:380px; background:var(--surface);
-  border:1px solid #E8EBF0; border-radius:10px; padding:38px 32px 30px;
-  box-shadow:0 1px 3px rgba(26,33,48,.04);
+.su-side{
+  background:var(--navy); color:#fff; padding:40px 48px 48px;
+  display:flex; flex-direction:column; position:sticky; top:0; height:100vh;
 }
-.auth-logo{display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:26px}
-.auth-title{margin:0 0 6px; text-align:center; font-size:17px; font-weight:800; letter-spacing:-0.03em}
-.auth-lead{margin:0 0 20px; text-align:center; font-size:13px; line-height:1.6; color:var(--ink-2)}
-.auth-fields{display:flex; flex-direction:column; gap:9px}
-.ctl{
-  width:100%; height:44px; padding:0 13px; border-radius:5px;
-  border:1px solid var(--line-2); background:var(--surface); outline:none; font-size:14px;
-  transition:border-color .12s, box-shadow .12s;
+.su-home{display:inline-flex; align-self:flex-start; border-radius:4px}
+.su-home:focus-visible{outline:2px solid #fff; outline-offset:4px}
+.su-pitch{margin-top:auto; margin-bottom:auto; max-width:380px}
+.su-title{margin:0; font-size:38px; line-height:1.22; letter-spacing:-0.045em; word-break:keep-all}
+.su-title span{display:block; font-weight:300; color:#B9C6D4}
+.su-title b{display:block; font-weight:800}
+.su-steps{list-style:none; margin:40px 0 0; padding:0; counter-reset:step}
+.su-steps li{
+  counter-increment:step; position:relative; padding:15px 0 15px 44px;
+  border-top:1px solid rgba(255,255,255,.18); color:#8FA2B6;
 }
-.ctl:focus{border-color:var(--brand); box-shadow:0 0 0 3px rgba(18,121,232,.12)}
-.ctl::placeholder{color:#BAC2CE}
-.ctl.code{
-  text-align:center; font-size:22px; font-weight:700;
-  letter-spacing:.28em; text-indent:.28em; font-variant-numeric:tabular-nums;
+.su-steps li:last-child{border-bottom:1px solid rgba(255,255,255,.18)}
+.su-steps li::before{
+  content:counter(step); position:absolute; left:0; top:14px;
+  font-size:22px; font-weight:300; line-height:1; font-variant-numeric:tabular-nums;
 }
-.pw-wrap{position:relative}
-.pw-wrap .ctl{padding-right:44px}
-.eye{
-  position:absolute; right:11px; top:50%; transform:translateY(-50%);
-  width:26px; height:26px; border-radius:5px; display:grid; place-items:center;
-  color:#98A2B3; background:none; border:none; cursor:pointer;
+.su-steps b{display:block; font-size:16px; font-weight:600; letter-spacing:-0.02em}
+.su-steps span{display:block; margin-top:3px; font-size:13.5px; line-height:1.55; word-break:keep-all}
+.su-steps li.now{color:#fff; border-top:2px solid #fff}
+.su-steps li.now b{font-weight:800}
+.su-steps li.now span{color:#B9C6D4}
+.su-steps li.past b{text-decoration:line-through; text-decoration-thickness:1px}
+
+.su-main{display:flex; justify-content:center; align-items:center; padding:56px 24px 64px}
+.su-form{width:100%; max-width:440px}
+.su-h2{margin:0 0 10px; font-size:26px; font-weight:800; letter-spacing:-0.04em; word-break:keep-all}
+.su-lead{margin:0 0 26px; font-size:14.5px; line-height:1.65; color:var(--ink-2); word-break:keep-all}
+.su-group{display:flex; flex-direction:column; gap:12px}
+.su-field{display:flex; flex-direction:column; gap:6px; min-width:0}
+.su-label{margin:0; font-size:13px; font-weight:600; color:var(--ink-2); letter-spacing:-0.01em}
+.su-ctl{
+  width:100%; height:48px; padding:0 14px; border-radius:10px; border:1.5px solid transparent;
+  background:var(--porcelain); color:var(--ink); font:inherit; font-size:15px; outline:none;
+  transition:border-color .12s, background .12s;
 }
-.eye:hover{color:var(--ink-2); background:var(--bg)}
-.pw-meter{display:flex; align-items:center; gap:10px; margin:-1px 1px 2px; font-size:12px; color:#98A2B3}
-.pw-meter-name{flex-shrink:0}
-.pw-bars{flex:1; display:grid; grid-template-columns:repeat(4,1fr); gap:5px}
-.pw-bars i{height:5px; border-radius:3px; background:#E8EBF0; transition:background .15s}
-.pw-meter b{flex-shrink:0; min-width:52px; text-align:right; font-weight:700; color:var(--ink-2)}
-.pw-meter.lv1 .pw-bars i.on{background:#E5484D} .pw-meter.lv1 b{color:#D8453F}
-.pw-meter.lv2 .pw-bars i.on{background:#F5A524} .pw-meter.lv2 b{color:#B7791F}
-.pw-meter.lv3 .pw-bars i.on, .pw-meter.lv4 .pw-bars i.on{background:#3DC46E}
-.pw-meter.lv3 b, .pw-meter.lv4 b{color:#1A7F37}
-.ctl.bad{border-color:var(--danger, #D8453F)}
-.pw-mismatch{margin:-4px 1px 0; font-size:12px; color:var(--danger, #D8453F)}
-.auth-notice{margin:12px 0 0; font-size:12.5px; color:var(--ink-2); line-height:1.6}
-.auth-err{margin:12px 0 0; font-size:13px; color:var(--danger); line-height:1.5}
-.btn-primary{
-  width:100%; height:48px; margin-top:18px; border-radius:5px; border:none;
-  background:var(--brand); color:#fff; font-size:15px; font-weight:700;
-  letter-spacing:-0.02em; cursor:pointer; transition:background .12s;
+.su-ctl:hover{background:#EBF0F2}
+.su-ctl:focus-visible{border-color:var(--blue); background:#fff}
+.su-ctl.bad{border-color:var(--danger); background:#fff}
+.su-code{
+  height:60px; text-align:center; font-size:26px; font-weight:700;
+  letter-spacing:.3em; text-indent:.3em; font-variant-numeric:tabular-nums;
 }
-.btn-primary:hover:not(:disabled){background:var(--brand-dark)}
-.btn-primary:disabled{background:#D5DAE2; color:#8E98A8; cursor:not-allowed}
-.btn-link{display:grid; place-items:center; text-decoration:none; box-sizing:border-box}
-.btn-ghost{
-  width:100%; height:40px; margin-top:8px; border-radius:5px;
-  border:1px solid var(--line-2); background:var(--surface);
-  color:var(--ink-2); font-size:13.5px; font-weight:600; cursor:pointer;
+.su-bad{margin:-6px 0 0; font-size:12.5px; font-weight:600; color:var(--danger)}
+.su-pw{position:relative; display:block}
+.su-pw .su-ctl{padding-right:48px}
+.su-eye{
+  position:absolute; right:8px; top:50%; transform:translateY(-50%);
+  width:34px; height:34px; border-radius:8px; display:grid; place-items:center;
+  color:var(--ink-3); background:none; border:none; cursor:pointer;
 }
-.btn-ghost:hover:not(:disabled){background:var(--bg)}
-.btn-ghost:disabled{color:#B4BCC8; cursor:not-allowed}
-.auth-join{margin:22px 0 0; text-align:center; font-size:13px; color:var(--ink-2)}
-.link{color:var(--ink-2); cursor:pointer; text-decoration:none}
-.link.strong{font-weight:600; color:var(--brand)}
+.su-eye:hover{color:var(--ink); background:#E1E8EB}
+.su-eye[aria-pressed=true]{color:var(--blue)}
+.su-eye:focus-visible{outline:2px solid var(--blue); outline-offset:1px}
+.su-meter{display:flex; align-items:center; gap:10px; margin-top:-4px; font-size:12.5px}
+.su-bars{flex:1; display:grid; grid-template-columns:repeat(4,1fr); gap:5px}
+.su-bars i{height:4px; border-radius:2px; background:#E1E8EB; transition:background .15s}
+.su-meter b{flex-shrink:0; min-width:52px; text-align:right; font-weight:700; color:var(--ink-2)}
+.su-meter.lv1 .su-bars i.on{background:#D64545} .su-meter.lv1 b{color:#A32F2F}
+.su-meter.lv2 .su-bars i.on{background:#E09A1B} .su-meter.lv2 b{color:#8A5A12}
+.su-meter.lv3 .su-bars i.on, .su-meter.lv4 .su-bars i.on{background:#12855B}
+.su-meter.lv3 b, .su-meter.lv4 b{color:#0E6B49}
+.su-notice{margin:14px 0 0; font-size:13.5px; line-height:1.6; color:var(--ink-2)}
+.su-err{margin:16px 0 0; padding:12px 14px; border-radius:10px; background:#FDECEA; font-size:13.5px; line-height:1.5; font-weight:600; color:#A32F2F}
+.su-btn{
+  display:block; width:100%; height:54px; margin-top:22px; border-radius:10px; border:none;
+  background:var(--blue); color:#fff; font:inherit; font-size:16px; font-weight:700; letter-spacing:-0.02em;
+  cursor:pointer; text-align:center; transition:background .12s;
+}
+.su-btn:hover:not(:disabled){background:var(--blue-dark)}
+.su-btn:focus-visible{outline:2px solid var(--blue); outline-offset:3px}
+.su-btn:disabled{background:#D5DCE1; color:#7C8A97; cursor:not-allowed}
+.su-btn-link{line-height:54px; text-decoration:none}
+.su-btn-ghost{
+  display:block; width:100%; height:46px; margin-top:10px; border-radius:10px; border:1.5px solid var(--line);
+  background:#fff; color:var(--ink-2); font:inherit; font-size:14.5px; font-weight:600; cursor:pointer;
+}
+.su-btn-ghost:hover:not(:disabled){border-color:var(--ink)}
+.su-btn-ghost:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+.su-btn-ghost:disabled{color:#9AA7B4; cursor:not-allowed}
+.su-link{color:var(--blue); font-weight:600; text-decoration:none}
+.su-link:hover{text-decoration:underline}
+.su-link:focus-visible{outline:2px solid var(--blue); outline-offset:2px; border-radius:3px}
+.su-foot{margin:20px 0 0; text-align:center; font-size:14px; color:var(--ink-3)}
+
+@media (max-width:899px){
+  .su-stage{grid-template-columns:1fr; grid-template-rows:auto 1fr}
+  .su-side{position:static; height:auto; padding:22px 20px 24px}
+  .su-pitch{margin:22px 0 0; max-width:none}
+  .su-title{font-size:25px}
+  .su-steps{margin-top:16px; display:grid; grid-template-columns:repeat(3,1fr); gap:6px}
+  .su-steps li{padding:9px 0 0; border-top:3px solid rgba(255,255,255,.28); font-size:13.5px}
+  .su-steps li:last-child{border-bottom:none}
+  .su-steps li::before{position:static; display:inline; font-size:13.5px; font-weight:600; margin-right:4px}
+  .su-steps b{display:inline; font-size:13.5px}
+  .su-steps span{display:none}
+  .su-steps li.now{border-top:3px solid #fff}
+  .su-main{align-items:flex-start; padding:28px 20px 44px}
+  .su-h2{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){
+  .su-ctl,.su-btn,.su-bars i{transition:none}
+}
 `;

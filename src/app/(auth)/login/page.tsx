@@ -230,7 +230,8 @@ export default function LoginPage() {
 
       <div className="auth-card">
         <div className="auth-logo">
-          <DenFlowLogo markHeight={26} fontSize={24} />
+          {/* ★ 로고만 홈페이지·가입 화면과 같은 브로셔 로고로 (사용자 2026-12-02 — "로그인화면은 로고만 바꿔줘") */}
+          <DenFlowLogo brochure fontSize={28} />
         </div>
 
         <div className="auth-fields">

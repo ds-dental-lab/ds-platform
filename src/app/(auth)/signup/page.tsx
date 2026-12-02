@@ -565,7 +565,7 @@ const css = `
 .su-done b{color:var(--ink); font-weight:700}
 
 @media (max-width:899px){
-  .su-stage{grid-template-columns:1fr}
+  .su-stage{grid-template-columns:1fr; grid-template-rows:auto 1fr}
   .su-side{position:static; height:auto; padding:22px 20px 24px}
   .su-pitch{margin:22px 0 0; max-width:none}
   .su-title{font-size:25px}
