@@ -37,8 +37,11 @@ BASE = __import__("os").environ.get("DENFLOW_BASE", "https://denflow.kr")  # 시
 #: 얼마에 한 번 물어볼지. 사람이 베드를 비우고 누르는 것을 기다리는 길이라
 #: 급하지 않습니다. 너무 잦으면 서버만 시끄럽습니다.
 #: ★ 낮(KST 08~21) 10초 · 밤 60초 (2026-10-27, 사용자 "출력은 최대한 빨라야" + Vercel 요청 한도)
-#:   — 치과 PC 하나가 하루 약 4,900. 「비웠습니다」 뒤 기다림은 낮에 최대 10초
-POLL_SECONDS = 10
+#: ★★ 낮 10초 → **5초** (2026-12-02, 사용자 "5초로 바꿔줘"). 「비웠습니다」 뒤 기다림이 낮에 최대 5초.
+#:   11월 5일부터 '일감이 있나' 는 버셀이 아니라 **DB 에 직접** 묻습니다(should_claim) — 그래서 이 간격을
+#:   줄여도 버셀 요청은 안 늘고, DB 에 묻는 가벼운 조회만 치과 PC 하나에 하루 약 4,700 → 9,400 이 됩니다.
+#:   버셀에는 전처럼 1분에 한 번(CLAIM_FORCE_SECONDS)만 갑니다.
+POLL_SECONDS = 5
 POLL_IDLE_SECONDS = 60
 #: DB 가 '없다' 고 해도 이만큼에 한 번은 버셀에 직접 묻습니다 (2026-11-05) — 설계 PC 와 같은 1분
 #: ★★ 11분(DEVICE_OFFLINE_SECONDS=660) 보다 길게 하지 마세요 — 화면의 '치과 PC 꺼짐' 판정이 버셀 묻기 시각(last_seen_at)을 봅니다
@@ -262,7 +265,7 @@ class PrintWorker:
                 self.warm_gave_up = True
                 self.say(f"{WARM_MAX_SECONDS // 60}분 동안 출력이 안 시작돼 판을 식힙니다")
                 return
-            # ★ 못 보내도 간격은 지킵니다 — 프린터가 꺼져 있으면 10초마다 같은 경고가 쌓입니다
+            # ★ 못 보내도 간격은 지킵니다 — 프린터가 꺼져 있으면 바퀴마다 같은 경고가 쌓입니다
             if now - self.warm_sent >= WARM_REPEAT_SECONDS:
                 self.warm_sent = now
                 self._bed(WARM_BED)
