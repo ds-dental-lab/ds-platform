@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from dentbird_macro import Stop, arch_span, plan_fix, plan_matches, plan_words, planned_teeth  # noqa: E402
+from dentbird_macro import Stop, arch_span, plan_fix, plan_matches, plan_words, planned_teeth, unknown_lines  # noqa: E402
 
 CROWN = "natural-full-crown"
 NL = chr(10)
@@ -94,6 +94,30 @@ class Planned(unittest.TestCase):
 
     def test_span_never_mixes_jaws(self):
         self.assertEqual(arch_span(16, 46), [])
+
+
+class Unknown(unittest.TestCase):
+    """낱말로 못 읽은 보철 줄 — 프리셋 칸 수와 알아본 줄 수를 견줍니다 (2026-12-02)"""
+
+    def test_single_crown(self):
+        self.assertEqual(unknown_lines(NL.join(["디자인 파라미터", "크라운 35", "Preset - 3D Printing"]), 1), 0)
+
+    def test_two_crowns(self):
+        setter = NL.join(["디자인 파라미터", "크라운 25", "Preset - 3D Printing", "크라운 35", "Preset - 3D Printing"])
+        self.assertEqual(unknown_lines(setter, 2), 0)
+
+    def test_bridge_line_counts_once_even_with_inner_lines(self):
+        setter = NL.join(["디자인 파라미터", "브릿지 45-47", "Preset - 3D Printing", "└ 크라운 45", "└ 폰틱 46", "└ 크라운 47"])
+        self.assertEqual(unknown_lines(setter, 1), 0)
+
+    def test_lone_pontic_has_no_preset(self):
+        setter = NL.join(["디자인 파라미터", "크라운 24", "Preset - 3D Printing", "폰틱 36"])
+        self.assertEqual(unknown_lines(setter, 1), 0)
+
+    def test_line_in_words_we_do_not_know_is_caught(self):
+        # 주문에 없는 26 을 다른 낱말로 잡음 — 글로는 안 읽히지만 프리셋 칸이 하나 더 있습니다
+        setter = NL.join(["디자인 파라미터", "크라운 35", "Preset - 3D Printing", "인레이 26", "Preset - 3D Printing"])
+        self.assertEqual(unknown_lines(setter, 2), 1)
 
 
 if __name__ == "__main__":

@@ -460,25 +460,89 @@ def screen_plan(d) -> dict[int, str]:
     return plan
 
 
+def known_lines(setter: str) -> int:
+    """'디자인 파라미터' 칸에서 **우리가 알아보는** 보철 줄의 수 — 맨 앞이 '크라운 N' 또는 '브릿지 a-b' 인 줄.
+
+    ★ 묶음 안의 '└ 크라운 46' 같은 딸린 줄은 세지 않습니다 — 프리셋 칸이 따로 없습니다.
+    ★ 혼자 선 폰틱 줄도 안 셉니다 — 프리셋 칸이 안 따라옵니다 (2026-11-10 실측).
+    """
+    return len(re.findall(r"^[ 	]*(?:크라운|브릿지)[ 	]*[1-4][1-8]", setter, re.M))
+
+
+def unknown_lines(setter: str, presets: int) -> int:
+    """알아보지 못한 보철 줄의 수 — 프리셋 칸은 보철 줄마다 하나씩 붙습니다. 0 이어야 정상"""
+    return presets - known_lines(setter)
+
+
+def check_no_unknown(d) -> None:
+    """
+    화면에 **우리가 못 알아보는 보철 줄**이 있으면 멈춥니다 (2026-12-02).
+
+    ★★ 왜 — 치식은 화면 글의 '크라운'·'폰틱'·'브릿지' 낱말로 읽습니다. 덴트버드가 주문에 없는 이를
+      인레이처럼 **다른 낱말**로 잡으면 그 줄은 안 읽히고, "주문서와 같다" 로 지나가 주문에 없는 보철이
+      같이 생성·내보내질 수 있었습니다. 낱말은 몰라도 **줄 수는 셀 수 있습니다** — 보철 줄마다 프리셋
+      칸이 하나씩 붙으므로, 프리셋 칸 수와 알아본 줄 수가 다르면 모르는 줄이 있는 것입니다.
+    """
+    presets = d.execute_script(
+        "return document.querySelectorAll('[data-testid=workspace-preparation-tooth-info-setter] "
+        "[data-testid=workspace-preparation-preset-select]').length") or 0
+    setter = _setter_text(d)
+    extra = unknown_lines(setter, int(presets))
+    if extra != 0:
+        shown = " / ".join(x.strip() for x in setter.splitlines()[1:] if x.strip() and "Preset" not in x)[:120]
+        raise Stop(f"설계 화면에 알아보지 못한 보철 줄이 있습니다 (프리셋 칸 {presets}개 · 알아본 줄 {presets - extra}개) — 화면: {shown}")
+
+
 def _setter_text(d) -> str:
     """'디자인 파라미터' 칸의 글 — 화면 전체가 아니라 이 칸만 (상태 목록·이름표의 숫자가 섞이지 않게)"""
     return d.execute_script(
         "return document.querySelector('[data-testid=workspace-preparation-tooth-info-setter]')?.innerText||''") or ""
 
 
+#: 종류를 누른 뒤 '적용' 단추가 켜질 때까지 기다리는 한도(초)
+APPLY_WAIT = 6.0
+#: 바꾼 것이 안 먹었을 때 다시 찍는 횟수
+SET_TYPE_TRIES = 3
+
+
 def set_type(d, number: int, kind: str) -> None:
-    """이름표 → 종류 → 적용. 이미 그 종류면(적용이 잠겨 있으면) 그냥 닫습니다"""
-    if not _open_planning(d, number):
-        raise Stop(f"{number}번의 이름표를 열지 못했습니다 — 주문에 없는 치아라 사람이 빼 주세요")
-    click(d, f"tooth-planning-type-{kind}")
-    time.sleep(0.8)
-    locked = d.execute_script(
-        "const b=document.querySelector('[data-testid=tooth-planning-apply-btn]'); return !b || b.disabled;")
-    if not locked:
-        click(d, "tooth-planning-apply-btn")
-        time.sleep(3.5)
-    d.execute_script(_CLOSE_PANELS_JS)
-    time.sleep(0.8)
+    """
+    이름표 → 종류 → 적용 → **바뀌었는지 읽어 확인**. 안 바뀌었으면 다시 찍습니다.
+
+    ★★ 눌렀다고 믿지 않습니다 (2026-12-02 시험에서 겪음). 처음에는 종류를 누르고 0.8초 뒤 '적용' 이
+      잠겨 있으면 "이미 그 종류" 로 보고 넘어갔습니다. 그런데 단추가 **켜지기 전**에 읽으면 똑같이 잠겨
+      보여서, 47번을 자연치에서 크라운으로 되돌리는 것을 건너뛰었고 보철이 하나도 없는 화면이 됐습니다
+      (같은 스캔이 두 번은 되고 한 번은 안 됐습니다).
+    ★ 이미 그 종류인지는 **누르기 전에** 지금 종류를 읽어서 가립니다.
+    """
+    last = None
+    for _ in range(SET_TYPE_TRIES):
+        if not _open_planning(d, number):
+            raise Stop(f"{number}번의 이름표를 열지 못했습니다 — 사람이 화면을 봐 주세요")
+        if d.execute_script(_PRESSED_JS) == kind:
+            d.execute_script(_CLOSE_PANELS_JS)
+            time.sleep(0.6)
+            return
+        click(d, f"tooth-planning-type-{kind}")
+        ready = False
+        t0 = time.time()
+        while time.time() - t0 < APPLY_WAIT:
+            time.sleep(0.4)
+            if d.execute_script(
+                    "const b=document.querySelector('[data-testid=tooth-planning-apply-btn]'); return !!b && !b.disabled;"):
+                ready = True
+                break
+        if ready:
+            click(d, "tooth-planning-apply-btn")
+            time.sleep(3.5)
+        d.execute_script(_CLOSE_PANELS_JS)
+        time.sleep(0.8)
+        last = label_type(d, number)
+        if last == kind:
+            return
+    raise Stop(
+        f"{number}번을 {TYPE_WORD.get(kind, kind)}(으)로 못 바꿨습니다 — 지금 {TYPE_WORD.get(last, last or '못 읽음')}. "
+        "사람이 화면을 봐 주세요")
 
 
 def plan_words(plan: dict[int, str]) -> str:
@@ -676,6 +740,8 @@ def run(scans: list[Path], want: list[int], say=print, mark=lambda stage, note=N
     if sorted(got) != sorted(want):
         got = reconcile(d, want, pontics, say)
         say(f"맞춘 뒤의 치식: {got}")
+    # ★ 낱말로 못 읽은 보철 줄이 남아 있으면 여기서 멈춥니다 — 치식이 같아 보여도 (check_no_unknown 의 주석)
+    check_no_unknown(d)
     # ★ 주문서에 없는 폰틱(덴트버드가 빠진 자리를 스스로 잡은 것)은 결손치로 돌려 뺍니다 (2026-11-10).
     #   위 치식 견주기는 크라운만 봐서, 그대로 두면 주문에 없는 폰틱이 같이 생성·내보내집니다.
     extra = [p for p in listed_pontics(text(d)) if p not in set(pontics or [])]
