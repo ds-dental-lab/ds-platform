@@ -113,6 +113,12 @@ export const NAV: Record<Sector, NavItem[]> = {
         관리자만 — 사용자(디자이너)에게는 '만드는 일만' 보이게 한 결정을 따릅니다.
         꺼짐 알림은 센터 전체에 가므로 디자이너도 알림으로는 압니다.
     */
+    /*
+      ★ FlowTemp (사용자 요청 2026-12-02) — 임시치아가 지금 어떻게 돌고 있는지 한 화면에.
+        남은 내보내기 횟수·멈춘 건·도는 건·치과별 건수. 관리자만 봅니다.
+        '기기 상태' 와 따로 둡니다 — 거기는 exocad 쪽 PC 까지 있는 장비 화면입니다.
+    */
+    { label: 'FlowTemp', href: '/design/flowtemp', icon: 'list', staffHidden: true },
     { label: '기기 상태', href: '/design/devices', icon: 'list', staffHidden: true },
     { label: '게시판', href: '/design/notices', icon: 'board' },
   ],
