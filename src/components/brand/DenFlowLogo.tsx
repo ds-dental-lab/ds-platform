@@ -40,6 +40,8 @@ export interface DenFlowLogoProps {
    * ★ 홈페이지에만 씁니다 — 로그인·사이드바는 전의 마크 로고 그대로입니다.
    */
   brochure?: boolean;
+  /** 남색 바탕 위 — 글자를 흰색·옅은 파랑으로 (가입 화면 왼쪽, 2026-12-02). brochure 일 때만 봅니다 */
+  onDark?: boolean;
 }
 
 export default function DenFlowLogo({
@@ -48,6 +50,7 @@ export default function DenFlowLogo({
   gap = 10,
   className,
   brochure = false,
+  onDark = false,
 }: DenFlowLogoProps) {
   if (brochure) {
     return (
@@ -56,8 +59,8 @@ export default function DenFlowLogo({
         className={'inline-flex items-baseline whitespace-nowrap font-extrabold leading-none tracking-[-0.035em] ' + (className ?? '')}
         style={{ fontSize }}
       >
-        <span className="text-[#363639]">Den</span>
-        <span className="text-[#4365A4]">Flow</span>
+        <span className={onDark ? 'text-white' : 'text-[#363639]'}>Den</span>
+        <span className={onDark ? 'text-[#9DB4DD]' : 'text-[#4365A4]'}>Flow</span>
       </span>
     );
   }

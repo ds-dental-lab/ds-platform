@@ -45,58 +45,6 @@ import {
   passwordStrength,
 } from '@/server/domain/signup';
 
-/**
- * 고르는 칸에 들어가는 그림.
- *
- * ★ 둘 다 이(齒)를 씁니다 — 다만 **주변이 다릅니다.**
- *   전혀 다른 물건(의자·작업대)으로 그려 봤더니 44px 에서는 무슨
- *   모양인지 안 읽혔습니다. 같은 이를 놓고 **치과는 사람이 오는 곳,
- *   기공소는 만드는 곳**이라는 것만 덧붙이는 편이 훨씬 빨리 갈립니다.
- *
- * ★ 이 모양은 지어내지 않고 치식도가 쓰는 것을 그대로 씁니다
- *   (components/dental/ToothChart/toothShapes — 제1대구치).
- *   같은 제품 안에서 이가 두 가지 모양으로 그려지면 안 됩니다.
- */
-const TOOTH =
-  'M 3 42 C 3 14 22 2 38 10 C 45 14 48 22 50 28 C 52 22 55 14 62 10 C 78 2 97 14 97 42 ' +
-  'C 97 72 84 96 62 98 C 54 99 46 99 38 98 C 16 96 3 72 3 42 Z';
-
-const SECTOR_ART: Record<SignupSector, React.ReactNode> = {
-  // 치과 — 이 + 의료 십자. 진료하는 곳입니다
-  clinic: (
-    <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-      <path
-        d={TOOTH}
-        transform="translate(2 2) scale(0.6)"
-        stroke="currentColor"
-        strokeWidth="7"
-        strokeLinejoin="round"
-      />
-      <circle cx="76" cy="76" r="16" stroke="currentColor" strokeWidth="7" />
-      <path d="M76 68v16M68 76h16" stroke="currentColor" strokeWidth="7" strokeLinecap="round" />
-    </svg>
-  ),
-  // 기공소 — 이 + 톱니바퀴. 만드는 곳입니다
-  lab: (
-    <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-      <path
-        d={TOOTH}
-        transform="translate(2 2) scale(0.6)"
-        stroke="currentColor"
-        strokeWidth="7"
-        strokeLinejoin="round"
-      />
-      <circle cx="76" cy="76" r="9" stroke="currentColor" strokeWidth="7" />
-      <path
-        d="M76 58v5M76 89v5M94 76h-5M63 76h-5M88.7 63.3l-3.5 3.5M66.8 85.2l-3.5 3.5M88.7 88.7l-3.5-3.5M66.8 66.8l-3.5-3.5"
-        stroke="currentColor"
-        strokeWidth="7"
-        strokeLinecap="round"
-      />
-    </svg>
-  ),
-};
-
 export default function SignupPage() {
   const router = useRouter();
 
@@ -205,344 +153,436 @@ export default function SignupPage() {
     router.refresh();
   }
 
-  return (
-    <div className="auth-stage">
-      <style>{css}</style>
-
-      <div className="auth-card">
-        <div className="auth-logo">
-          <DenFlowLogo markHeight={26} fontSize={24} />
-        </div>
-
-        {mailSent ? (
-          <>
-            <p className="auth-done">
-              <b>{email}</b> 으로 확인 메일을 보냈습니다.
-              <br />
-              메일 안의 링크를 누르면 가입이 끝납니다.
-            </p>
-
-            {/* ★ 여기서 끝이 아니라는 것을 지금 말해 줍니다.
-                메일 확인만 하고 "왜 안 들어가지네" 하며 기다리는 일을 막습니다 */}
-            <p className="auth-hint">
-              그다음 <b>디자인센터의 승인</b>이 있어야 이용할 수 있습니다. 승인되면
-              바로 로그인하실 수 있습니다.
-            </p>
-            <Link href="/login" className="btn-primary btn-link">
-              로그인으로
-            </Link>
-          </>
-        ) : (
-          <>
-            {fromTrial && (
-              <p className="auth-trial">
-                <b>처음 두 건은 무료 테스트입니다.</b>
-                <br />
-                가입이 승인되면 바로 주문하실 수 있습니다.
-              </p>
-            )}
-
-            {/* ★ 승인이 필요하다는 것을 누르기 전에 알려 줍니다 */}
-            <p className="auth-hint">
-              가입하면 <b>디자인센터의 승인</b> 뒤에 이용할 수 있습니다. 직원으로
-              초대받으셨다면 <b>초대받은 그 이메일</b>로 가입해 주세요.
-            </p>
-
-            {/*
-              ★ 어느 쪽인지부터 크게 묻습니다.
-                이 화면에서 가장 중요한 갈림길입니다 — 여기가 갈리면
-                기관 이름의 뜻도, 승인 뒤에 열리는 화면도 통째로 달라집니다.
-                셀렉박스 한 줄로 두면 이메일·비밀번호 사이에 묻혀서,
-                잘못 고른 채 끝까지 가서 승인 단계에서야 발견됩니다.
-
-              ★ 디자인센터는 여기 없습니다 (domain/signup 의 SIGNUP_SECTORS).
-                화면에서 빼는 것으로 끝내지 않습니다 — 표의 check 제약이
-                마지막으로 막습니다.
-            */}
-            <p className="pick-ask">어디에서 쓰시나요?</p>
-
-            <div className="sector-pick">
-              {SIGNUP_SECTORS.map((sector) => (
-                <button
-                  key={sector}
-                  type="button"
-                  className={'sector' + (orgType === sector ? ' on' : '')}
-                  aria-pressed={orgType === sector}
-                  onClick={() => setOrgType(sector)}
-                >
-                  <span className="sector-art">{SECTOR_ART[sector]}</span>
-                  <b>{SECTOR_LABEL[sector]}</b>
-                  <i>{SECTOR_HINT[sector]}</i>
-                  <span className="sector-tick" aria-hidden="true">
-                    <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M2.5 7.4 5.6 10.5 11.5 3.8" />
-                    </svg>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="auth-fields">
-              <input
-                className="ctl"
-                type="text"
-                placeholder={`${SECTOR_LABEL[orgType]} 이름`}
-                value={orgName}
-                autoComplete="organization"
-                onChange={(e) => setOrgName(e.target.value)}
-              />
-
-              <input
-                className="ctl"
-                type="text"
-                placeholder="이름 (담당자)"
-                value={name}
-                autoComplete="name"
-                onChange={(e) => setName(e.target.value)}
-              />
-
-              {/*
-                ★ 필수 (사용자 결정 2026-09-11). 가입 접수·승인 알림톡이 이 번호로 가고,
-                  가입하는 순간 알림톡 받을 번호로 저장됩니다(계정정보에서 끄거나 바꿈).
-              */}
-              <input
-                className="ctl"
-                type="tel"
-                inputMode="numeric"
-                placeholder="휴대전화 (알림톡 받을 번호)"
-                value={phone}
-                autoComplete="tel"
-                onChange={(e) => setPhone(e.target.value)}
-              />
-
-              <input
-                className="ctl"
-                type="email"
-                /*
-                  ★ 이 주소로 로그인합니다.
-                    가입할 때만 쓰는 확인용 주소라고 오해하면, 회사 대표
-                    메일이나 원장님 개인 메일을 아무거나 적습니다. 그러면
-                    나중에 "아이디가 뭐였죠" 가 반드시 옵니다.
-                    다른 칸과 같은 방식으로 괄호 안에 적습니다.
-                */
-                placeholder="이메일 (로그인 아이디)"
-                value={email}
-                autoComplete="username"
-                onChange={(e) => setEmail(e.target.value)}
-              />
-
-              {/*
-                ★ 이메일을 한 번 더 (2026-12-02). 가입 때의 메일 인증을 없애는 대신입니다 —
-                  틀린 주소로 가입되면 비밀번호 찾기 번호가 남에게 갑니다 (domain/signup 의 주석).
-                ★ 붙여넣기를 막지 않습니다. 막으면 긴 주소를 두 번 치다 둘 다 틀립니다.
-              */}
-              <input
-                className={'ctl' + (emailMismatch ? ' bad' : '')}
-                type="email"
-                placeholder="이메일 한 번 더"
-                value={emailConfirm}
-                autoComplete="off"
-                aria-invalid={emailMismatch || undefined}
-                onChange={(e) => setEmailConfirm(e.target.value)}
-              />
-              {emailMismatch && <p className="pw-mismatch">이메일이 서로 다릅니다</p>}
-
-              <div className="pw-wrap">
-                <input
-                  className="ctl"
-                  type={showPw ? 'text' : 'password'}
-                  placeholder={`비밀번호 (${MIN_PASSWORD}자 이상)`}
-                  value={password}
-                  autoComplete="new-password"
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSignup()}
-                />
-                <button
-                  type="button"
-                  className="eye"
-                  aria-label="비밀번호 표시"
-                  onClick={() => setShowPw(!showPw)}
-                >
-                  <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="M1.8 10S4.7 4.8 10 4.8 18.2 10 18.2 10 15.3 15.2 10 15.2 1.8 10 1.8 10Z" />
-                    <circle cx="10" cy="10" r="2.6" />
-                  </svg>
-                </button>
-              </div>
-
-              {/*
-                ★ 적합성 막대 (사용자 요청 2026-09-14). 안내일 뿐 막지 않습니다 —
-                  막는 것은 8자 규칙과 인증 서버의 유출 비밀번호 검사입니다.
-              */}
-              {password && (
-                <div className={`pw-meter lv${strength.level}`} aria-live="polite">
-                  <span className="pw-meter-name">비밀번호 적합성</span>
-                  <span className="pw-bars" aria-hidden="true">
-                    {[1, 2, 3, 4].map((n) => (
-                      <i key={n} className={n <= strength.level ? 'on' : ''} />
-                    ))}
-                  </span>
-                  <b>{strength.label}</b>
-                </div>
-              )}
-
-              {/* ★ 비밀번호 확인 (2026-09-14) — 승인을 기다리는 사이 오타를 잊습니다 */}
-              <input
-                className={'ctl' + (confirmMismatch ? ' bad' : '')}
-                type={showPw ? 'text' : 'password'}
-                placeholder="비밀번호 확인"
-                value={passwordConfirm}
-                autoComplete="new-password"
-                onChange={(e) => setPasswordConfirm(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSignup()}
-              />
-              {confirmMismatch && <p className="pw-mismatch">비밀번호가 서로 다릅니다</p>}
-            </div>
-
-            {/*
-              ★ 동의를 받고 나서야 이용계약이 섭니다 (약관 제5조).
-                전에는 "가입하면 처리방침에 따라 처리됩니다" 라는 안내문만
-                있었습니다. 그건 알림이지 동의가 아닙니다.
-
-              ★ 두 문서를 **새 탭**으로 엽니다.
-                같은 탭에서 열면 여기까지 적은 것이 전부 날아갑니다.
-                읽고 오라고 해 놓고 처음부터 다시 적게 하면 안 읽습니다.
-
-              ★ 한 칸으로 묶었습니다.
-                둘 다 필수라 따로 받아도 고를 여지가 없습니다. 나중에
-                광고 수신처럼 **선택** 동의가 생기면 그때 칸을 나눕니다.
-            */}
-            <label className="agree">
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
-              />
-              <span>
-                <Link href="/terms" className="link strong" target="_blank" rel="noreferrer">
-                  이용약관
-                </Link>
-                과{' '}
-                <Link href="/privacy" className="link strong" target="_blank" rel="noreferrer">
-                  개인정보 처리방침
-                </Link>
-                에 동의합니다.
-              </span>
-            </label>
-
-            {error && <p className="auth-err">{error}</p>}
-
-            <button className="btn-primary" onClick={handleSignup} disabled={loading}>
-              {loading ? '가입 중…' : '가입'}
+  const fields = (
+    <>
+      {/*
+        ★ 어느 쪽인지부터 묻습니다. 이 화면에서 가장 중요한 갈림길입니다 — 여기가 갈리면
+          기관 이름의 뜻도, 승인 뒤에 열리는 화면도 통째로 달라집니다.
+        ★ 디자인센터는 여기 없습니다 (domain/signup 의 SIGNUP_SECTORS). 화면에서 빼는 것으로
+          끝내지 않습니다 — 표의 check 제약이 마지막으로 막습니다.
+        ★ 큰 그림 카드 둘이던 것을 **한 줄 고르기**로 줄였습니다 (2026-12-02 — "구식인 것 같네").
+          고른 쪽의 설명은 바로 아래 한 줄로 나옵니다.
+      */}
+      <div className="su-group">
+        <p className="su-label" id="su-sector">
+          어디에서 쓰시나요?
+        </p>
+        <div className="su-seg" role="group" aria-labelledby="su-sector">
+          {SIGNUP_SECTORS.map((sector) => (
+            <button
+              key={sector}
+              type="button"
+              className={'su-seg-btn' + (orgType === sector ? ' on' : '')}
+              aria-pressed={orgType === sector}
+              onClick={() => setOrgType(sector)}
+            >
+              {SECTOR_LABEL[sector]}
             </button>
-
-            <p className="auth-join">
-              이미 계정이 있으신가요?{' '}
-              <Link href="/login" className="link strong">
-                로그인
-              </Link>
-            </p>
-          </>
-        )}
+          ))}
+        </div>
+        <p className="su-help">{SECTOR_HINT[orgType]}</p>
       </div>
+
+      <div className="su-group">
+        <label className="su-field">
+          <span className="su-label">{SECTOR_LABEL[orgType]} 이름</span>
+          <input
+            className="su-ctl"
+            type="text"
+            value={orgName}
+            autoComplete="organization"
+            onChange={(e) => setOrgName(e.target.value)}
+          />
+        </label>
+
+        <div className="su-row">
+          <label className="su-field">
+            <span className="su-label">담당자 이름</span>
+            <input className="su-ctl" type="text" value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+          </label>
+
+          {/*
+            ★ 필수 (사용자 결정 2026-09-11). 가입 접수·승인 알림톡이 이 번호로 가고,
+              가입하는 순간 알림톡 받을 번호로 저장됩니다(계정정보에서 끄거나 바꿈).
+          */}
+          <label className="su-field">
+            <span className="su-label">휴대전화</span>
+            <input
+              className="su-ctl"
+              type="tel"
+              inputMode="numeric"
+              placeholder="010-0000-0000"
+              value={phone}
+              autoComplete="tel"
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </label>
+        </div>
+        <p className="su-help">승인 소식을 이 번호의 카카오톡으로 알려 드립니다.</p>
+      </div>
+
+      <div className="su-group">
+        {/*
+          ★ 이 주소로 로그인합니다. 가입할 때만 쓰는 확인용 주소라고 오해하면 아무 메일이나 적고,
+            나중에 "아이디가 뭐였죠" 가 반드시 옵니다. 그래서 이름표에 적습니다.
+        */}
+        <label className="su-field">
+          <span className="su-label">이메일 (로그인 아이디)</span>
+          <input
+            className="su-ctl"
+            type="email"
+            value={email}
+            autoComplete="username"
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+
+        {/*
+          ★ 이메일을 한 번 더 (2026-12-02). 가입 때의 메일 인증을 없애는 대신입니다 —
+            틀린 주소로 가입되면 비밀번호 찾기 번호가 남에게 갑니다 (domain/signup 의 주석).
+          ★ 붙여넣기를 막지 않습니다. 막으면 긴 주소를 두 번 치다 둘 다 틀립니다.
+        */}
+        <label className="su-field">
+          <span className="su-label">이메일 한 번 더</span>
+          <input
+            className={'su-ctl' + (emailMismatch ? ' bad' : '')}
+            type="email"
+            value={emailConfirm}
+            autoComplete="off"
+            aria-invalid={emailMismatch || undefined}
+            onChange={(e) => setEmailConfirm(e.target.value)}
+          />
+        </label>
+        {emailMismatch && <p className="su-bad">이메일이 서로 다릅니다</p>}
+        <p className="su-help">직원으로 초대받으셨다면 초대받은 그 이메일로 가입해 주세요.</p>
+      </div>
+
+      <div className="su-group">
+        <label className="su-field">
+          <span className="su-label">비밀번호 ({MIN_PASSWORD}자 이상)</span>
+          <span className="su-pw">
+            <input
+              className="su-ctl"
+              type={showPw ? 'text' : 'password'}
+              value={password}
+              autoComplete="new-password"
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSignup()}
+            />
+            <button
+              type="button"
+              className="su-eye"
+              aria-label={showPw ? '비밀번호 가리기' : '비밀번호 보기'}
+              aria-pressed={showPw}
+              onClick={() => setShowPw(!showPw)}
+            >
+              <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M1.8 10S4.7 4.8 10 4.8 18.2 10 18.2 10 15.3 15.2 10 15.2 1.8 10 1.8 10Z" />
+                <circle cx="10" cy="10" r="2.6" />
+              </svg>
+            </button>
+          </span>
+        </label>
+
+        {/*
+          ★ 적합성 막대 (사용자 요청 2026-09-14). 안내일 뿐 막지 않습니다 —
+            막는 것은 8자 규칙과 인증 서버의 유출 비밀번호 검사입니다.
+        */}
+        {password && (
+          <div className={`su-meter lv${strength.level}`} aria-live="polite">
+            <span className="su-bars" aria-hidden="true">
+              {[1, 2, 3, 4].map((n) => (
+                <i key={n} className={n <= strength.level ? 'on' : ''} />
+              ))}
+            </span>
+            <b>{strength.label}</b>
+          </div>
+        )}
+
+        {/* ★ 비밀번호 확인 (2026-09-14) — 승인을 기다리는 사이 오타를 잊습니다 */}
+        <label className="su-field">
+          <span className="su-label">비밀번호 한 번 더</span>
+          <input
+            className={'su-ctl' + (confirmMismatch ? ' bad' : '')}
+            type={showPw ? 'text' : 'password'}
+            value={passwordConfirm}
+            autoComplete="new-password"
+            aria-invalid={confirmMismatch || undefined}
+            onChange={(e) => setPasswordConfirm(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSignup()}
+          />
+        </label>
+        {confirmMismatch && <p className="su-bad">비밀번호가 서로 다릅니다</p>}
+      </div>
+
+      {/*
+        ★ 동의를 받고 나서야 이용계약이 섭니다 (약관 제5조). 안내문이 아니라 동의입니다.
+        ★ 두 문서를 **새 탭**으로 엽니다. 같은 탭에서 열면 여기까지 적은 것이 전부 날아갑니다.
+        ★ 한 칸으로 묶었습니다. 둘 다 필수라 따로 받아도 고를 여지가 없습니다.
+      */}
+      <label className="su-agree">
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+        <span>
+          <Link href="/terms" className="su-link" target="_blank" rel="noreferrer">
+            이용약관
+          </Link>
+          과{' '}
+          <Link href="/privacy" className="su-link" target="_blank" rel="noreferrer">
+            개인정보 처리방침
+          </Link>
+          에 동의합니다.
+        </span>
+      </label>
+
+      {error && (
+        <p className="su-err" role="alert">
+          {error}
+        </p>
+      )}
+
+      {/* ★ 단추는 일어나는 일을 그대로 말합니다 — 누르면 '신청' 이 들어가고, 승인은 그다음입니다 */}
+      <button className="su-btn" onClick={handleSignup} disabled={loading}>
+        {loading ? '신청하는 중…' : '거래 신청하기'}
+      </button>
+
+      <p className="su-foot">
+        이미 계정이 있으신가요?{' '}
+        <Link href="/login" className="su-link">
+          로그인
+        </Link>
+      </p>
+    </>
+  );
+
+  return (
+    <div className="su-stage">
+      <style>{css}</style>
+      {/* ★ 글꼴은 홈페이지와 같은 프리텐다드 — 홈페이지에서 넘어온 사람에게 같은 회사로 보이게 */}
+      <link
+        rel="stylesheet"
+        precedence="default"
+        href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      />
+
+      {/*
+        ★ 왼쪽은 **이 다음에 무슨 일이 일어나는가** 입니다 (2026-12-02 다시 짬).
+          전에는 노란 상자 한 줄로 "승인 뒤에 이용할 수 있습니다" 만 적혀 있었습니다. 신청 → 승인 → 주문은
+          진짜 순서라 번호를 붙입니다. 폰에서는 위쪽 띠로 접힙니다.
+      */}
+      <aside className="su-side">
+        <Link href="/" className="su-home" aria-label="덴플로우 홈페이지로">
+          <DenFlowLogo brochure onDark fontSize={24} />
+        </Link>
+
+        <div className="su-pitch">
+          <h1 className="su-title">
+            <span>스캔 다음은,</span>
+            <b>덴플로우가 맡습니다</b>
+          </h1>
+
+          {/*
+            ★ 적는 대로 채워지는 **거래 신청서** (2026-12-02 두 번째 손질 — 플러그인으로 한 번 더).
+              이 일은 종이 의뢰서에서 시작한 일입니다. 오른쪽에 적는 것이 왼쪽 신청서에 그대로 찍혀,
+              "지금 무엇을 내는지" 와 "낸 뒤에 무엇이 남는지" 가 한눈에 보입니다. 번호 목록 셋보다
+              이 화면이 무슨 화면인지를 더 빨리 말해 줍니다.
+            ★ 꾸밈이 아니라 확인입니다 — 치과 이름·연락처를 틀리게 적으면 여기서 먼저 눈에 띕니다.
+            ★ 비밀번호는 여기 안 나옵니다. 화면 밖으로 나가는 것도 없습니다 — 이 칸은 적은 값을 비출 뿐입니다.
+            ★ 화면낭독기에는 숨깁니다(aria-hidden). 같은 값이 오른쪽 입력 칸에 이미 있습니다.
+          */}
+          <div className="su-slip" aria-hidden="true">
+            <div className="su-slip-head">
+              <b>거래 신청서</b>
+              <span>받는 곳 덴플로우</span>
+            </div>
+            <dl className="su-slip-rows">
+              <div>
+                <dt>{SECTOR_LABEL[orgType]}</dt>
+                <dd className={orgName.trim() ? 'on' : ''}>{orgName.trim() || ' '}</dd>
+              </div>
+              <div>
+                <dt>담당자</dt>
+                <dd className={name.trim() ? 'on' : ''}>{name.trim() || ' '}</dd>
+              </div>
+              <div>
+                <dt>휴대전화</dt>
+                <dd className={phone.trim() ? 'on' : ''}>{phone.trim() || ' '}</dd>
+              </div>
+              <div>
+                <dt>이메일</dt>
+                <dd className={email.trim() ? 'on' : ''}>{email.trim() || ' '}</dd>
+              </div>
+            </dl>
+            {/* 신청 → 승인 → 주문 — 진짜 순서라 번호를 붙입니다. 지금 자리는 첫째입니다 */}
+            <ol className="su-track">
+              <li className="now">신청</li>
+              <li>승인</li>
+              <li>주문</li>
+            </ol>
+          </div>
+
+          <p className="su-after">
+            신청하시면 센터가 확인한 뒤 카카오톡으로 알려 드립니다. 승인되면 바로 스캔을 올려 주문하실 수 있습니다.
+          </p>
+
+          {fromTrial && <p className="su-trial">처음 두 건은 무료 테스트입니다.</p>}
+        </div>
+      </aside>
+
+      <main className="su-main">
+        <div className="su-form">
+          {mailSent ? (
+            <>
+              <h2 className="su-h2">메일을 확인해 주세요</h2>
+              <p className="su-done">
+                <b>{email}</b> 으로 확인 메일을 보냈습니다. 메일 안의 링크를 누르면 신청이 들어갑니다.
+              </p>
+              {/* ★ 여기서 끝이 아니라는 것을 지금 말해 줍니다 — 메일 확인만 하고 기다리는 일을 막습니다 */}
+              <p className="su-help">그다음 센터의 승인이 있어야 이용할 수 있습니다. 승인되면 바로 로그인하실 수 있습니다.</p>
+              <Link href="/login" className="su-btn su-btn-link">
+                로그인으로
+              </Link>
+            </>
+          ) : (
+            <>
+              <h2 className="su-h2">거래 신청</h2>
+              {fields}
+            </>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
 
 const css = `
-.auth-stage{
-  --surface:#FFFFFF; --line-2:#DDE2EA; --ink:#1A2130; --ink-2:#4A5567;
-  --brand:#1279E8; --brand-dark:#0F68C9; --danger:#D8453F; --bg:#F4F6F9;
-  min-height:100vh; background:var(--bg); color:var(--ink);
-  display:grid; place-items:center; padding:24px;
-  font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;
+.su-stage{
+  --navy:#16324F; --ink:#14263A; --ink-2:#3D4E60; --ink-3:#5B6C7D; --porcelain:#F3F6F7; --line:#C9D3D9;
+  --blue:#1279E8; --blue-dark:#0F68C9; --danger:#C2372F;
+  min-height:100vh; display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr);
+  background:#fff; color:var(--ink);
+  font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Segoe UI','Malgun Gothic',sans-serif;
 }
-.auth-card{
-  width:100%; max-width:380px; background:var(--surface);
-  border:1px solid #E8EBF0; border-radius:10px; padding:38px 32px 30px;
-  box-shadow:0 1px 3px rgba(26,33,48,.04);
+.su-side{
+  background:var(--navy); color:#fff; padding:40px 48px 48px;
+  display:flex; flex-direction:column; position:sticky; top:0; height:100vh;
 }
-.auth-logo{display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:26px}
-.auth-hint{
-  margin:0 0 16px; padding:10px 12px; border-radius:6px; background:#FEF8EC;
-  font-size:12.5px; line-height:1.6; color:#8A6320;
+.su-home{display:inline-flex; align-self:flex-start; border-radius:4px}
+.su-home:focus-visible{outline:2px solid #fff; outline-offset:4px}
+.su-pitch{margin-top:auto; margin-bottom:auto; max-width:380px}
+.su-title{margin:0; font-size:38px; line-height:1.22; letter-spacing:-0.045em; word-break:keep-all}
+.su-title span{display:block; font-weight:300; color:#B9C6D4}
+.su-title b{display:block; font-weight:800}
+.su-slip{
+  margin-top:36px; background:#fff; color:var(--ink); border-radius:14px; padding:20px 22px 18px;
+  box-shadow:0 18px 40px rgba(6,18,32,.35);
 }
-.auth-hint b{font-weight:700}
-.auth-trial{
-  margin:0 0 12px; padding:12px 14px; border-radius:6px; border:1px solid #C9D3D9; background:#fff;
-  font-size:13.5px; line-height:1.65; color:#3D4E60;
+.su-slip-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1.5px solid var(--ink)}
+.su-slip-head b{font-size:16px; font-weight:800; letter-spacing:-0.03em}
+.su-slip-head span{font-size:12px; color:var(--ink-3)}
+.su-slip-rows{margin:0}
+.su-slip-rows div{display:grid; grid-template-columns:64px minmax(0,1fr); align-items:baseline; gap:10px; padding:11px 0; border-bottom:1px solid #E3E8EB}
+.su-slip-rows dt{font-size:12.5px; font-weight:600; color:var(--ink-3)}
+.su-slip-rows dd{
+  margin:0; min-height:21px; font-size:15px; font-weight:700; letter-spacing:-0.02em;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink);
 }
-.auth-trial b{font-weight:800; color:#14263A; font-size:15px}
-.pick-ask{margin:0 0 9px; font-size:12.5px; font-weight:700; color:var(--ink-2)}
-.sector-pick{display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-bottom:14px}
-.sector{
-  position:relative; display:flex; flex-direction:column; align-items:center; gap:3px;
-  padding:18px 10px 15px; border-radius:9px; border:1.5px solid var(--line-2);
-  background:var(--surface); cursor:pointer; text-align:center; color:#98A2B3;
-  transition:border-color .12s, background .12s, color .12s, box-shadow .12s;
+/* 아직 안 적은 칸 — 점선 한 줄. 적으면 글자로 바뀝니다 */
+.su-slip-rows dd:not(.on){background:linear-gradient(to right,#C9D3D9 55%,transparent 0) left 14px/7px 1.5px repeat-x}
+.su-track{list-style:none; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; counter-reset:step}
+.su-track li{
+  counter-increment:step; padding-top:9px; border-top:3px solid #E3E8EB;
+  font-size:12.5px; font-weight:600; color:#8A97A5;
 }
-.sector-art{display:block; width:54px; height:54px; margin-bottom:5px}
-.sector-art svg{width:100%; height:100%; display:block}
-.sector b{font-size:16px; font-weight:800; letter-spacing:-0.02em; color:var(--ink)}
-.sector i{font-size:11.5px; font-style:normal; color:#98A2B3; line-height:1.45; word-break:keep-all}
-.sector:hover{border-color:#B6C6DC; background:#FAFCFF}
-.sector.on{border-color:var(--brand); background:#F2F7FE; color:var(--brand);
-  box-shadow:0 0 0 3px rgba(18,121,232,.10)}
-.sector.on b{color:var(--brand)}
-.sector.on i{color:#5B7FB0}
-.sector-tick{
-  position:absolute; top:8px; right:8px; width:17px; height:17px; border-radius:50%;
-  display:grid; place-items:center; background:var(--brand); color:#fff; opacity:0;
-  transition:opacity .12s;
+.su-track li::before{content:counter(step) ' '; font-variant-numeric:tabular-nums}
+.su-track li.now{border-top-color:var(--blue); color:var(--ink); font-weight:800}
+.su-after{margin:18px 0 0; font-size:13.5px; line-height:1.65; color:#B9C6D4; word-break:keep-all}
+.su-trial{margin:22px 0 0; font-size:15px; font-weight:700; letter-spacing:-0.02em}
+
+.su-main{display:flex; justify-content:center; padding:56px 24px 64px}
+.su-form{width:100%; max-width:440px}
+.su-h2{margin:0 0 26px; font-size:26px; font-weight:800; letter-spacing:-0.04em}
+.su-group{margin-bottom:22px; display:flex; flex-direction:column; gap:12px}
+.su-row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+.su-field{display:flex; flex-direction:column; gap:6px; min-width:0}
+.su-label{margin:0; font-size:13px; font-weight:600; color:var(--ink-2); letter-spacing:-0.01em}
+.su-help{margin:-4px 0 0; font-size:12.5px; line-height:1.55; color:var(--ink-3); word-break:keep-all}
+.su-ctl{
+  width:100%; height:48px; padding:0 14px; border-radius:10px; border:1.5px solid transparent;
+  background:var(--porcelain); color:var(--ink); font:inherit; font-size:15px; outline:none;
+  transition:border-color .12s, background .12s;
 }
-.sector.on .sector-tick{opacity:1}
-.auth-done{margin:0 0 20px; text-align:center; font-size:13.5px; line-height:1.7; color:var(--ink-2)}
-.auth-done b{color:var(--ink); font-weight:700}
-.auth-fields{display:flex; flex-direction:column; gap:9px}
-.ctl{
-  width:100%; height:44px; padding:0 13px; border-radius:5px;
-  border:1px solid var(--line-2); background:var(--surface); outline:none; font-size:14px;
-  transition:border-color .12s, box-shadow .12s;
+.su-ctl::placeholder{color:#9AA7B4}
+.su-ctl:hover{background:#EBF0F2}
+.su-ctl:focus-visible{border-color:var(--blue); background:#fff}
+.su-ctl.bad{border-color:var(--danger); background:#fff}
+.su-bad{margin:-6px 0 0; font-size:12.5px; font-weight:600; color:var(--danger)}
+
+.su-seg{display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; border-radius:12px; background:var(--porcelain)}
+.su-seg-btn{
+  height:44px; border:none; border-radius:9px; background:transparent; cursor:pointer;
+  font:inherit; font-size:15px; font-weight:600; color:var(--ink-3); transition:background .12s, color .12s;
 }
-.ctl:focus{border-color:var(--brand); box-shadow:0 0 0 3px rgba(18,121,232,.12)}
-.ctl::placeholder{color:#BAC2CE}
-.pw-wrap{position:relative}
-.pw-wrap .ctl{padding-right:44px}
-.eye{
-  position:absolute; right:11px; top:50%; transform:translateY(-50%);
-  width:26px; height:26px; border-radius:5px; display:grid; place-items:center;
-  color:#98A2B3; background:none; border:none; cursor:pointer;
+.su-seg-btn:hover{color:var(--ink)}
+.su-seg-btn.on{background:#fff; color:var(--ink); font-weight:800; box-shadow:0 1px 2px rgba(20,38,58,.14)}
+.su-seg-btn:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+
+.su-pw{position:relative; display:block}
+.su-pw .su-ctl{padding-right:48px}
+.su-eye{
+  position:absolute; right:8px; top:50%; transform:translateY(-50%);
+  width:34px; height:34px; border-radius:8px; display:grid; place-items:center;
+  color:var(--ink-3); background:none; border:none; cursor:pointer;
 }
-.eye:hover{color:var(--ink-2); background:var(--bg)}
-.pw-meter{display:flex; align-items:center; gap:10px; margin:-1px 1px 2px; font-size:12px; color:#98A2B3}
-.pw-meter-name{flex-shrink:0}
-.pw-bars{flex:1; display:grid; grid-template-columns:repeat(4,1fr); gap:5px}
-.pw-bars i{height:5px; border-radius:3px; background:#E8EBF0; transition:background .15s}
-.pw-meter b{flex-shrink:0; min-width:52px; text-align:right; font-weight:700; color:var(--ink-2)}
-.pw-meter.lv1 .pw-bars i.on{background:#E5484D} .pw-meter.lv1 b{color:#D8453F}
-.pw-meter.lv2 .pw-bars i.on{background:#F5A524} .pw-meter.lv2 b{color:#B7791F}
-.pw-meter.lv3 .pw-bars i.on, .pw-meter.lv4 .pw-bars i.on{background:#3DC46E}
-.pw-meter.lv3 b, .pw-meter.lv4 b{color:#1A7F37}
-.ctl.bad{border-color:var(--danger)}
-.pw-mismatch{margin:-4px 1px 0; font-size:12px; color:var(--danger)}
-.agree{
-  display:flex; align-items:flex-start; gap:8px; margin-top:14px;
-  font-size:12.5px; line-height:1.55; color:var(--ink-2); cursor:pointer;
+.su-eye:hover{color:var(--ink); background:#E1E8EB}
+.su-eye[aria-pressed=true]{color:var(--blue)}
+.su-eye:focus-visible{outline:2px solid var(--blue); outline-offset:1px}
+.su-meter{display:flex; align-items:center; gap:10px; margin-top:-4px; font-size:12.5px}
+.su-bars{flex:1; display:grid; grid-template-columns:repeat(4,1fr); gap:5px}
+.su-bars i{height:4px; border-radius:2px; background:#E1E8EB; transition:background .15s}
+.su-meter b{flex-shrink:0; min-width:52px; text-align:right; font-weight:700; color:var(--ink-2)}
+.su-meter.lv1 .su-bars i.on{background:#D64545} .su-meter.lv1 b{color:#A32F2F}
+.su-meter.lv2 .su-bars i.on{background:#E09A1B} .su-meter.lv2 b{color:#8A5A12}
+.su-meter.lv3 .su-bars i.on, .su-meter.lv4 .su-bars i.on{background:#12855B}
+.su-meter.lv3 b, .su-meter.lv4 b{color:#0E6B49}
+
+.su-agree{display:flex; align-items:flex-start; gap:10px; margin-top:4px; font-size:14px; line-height:1.5; color:var(--ink-2); cursor:pointer}
+.su-agree input{width:18px; height:18px; margin:1px 0 0; flex-shrink:0; accent-color:var(--blue); cursor:pointer}
+.su-link{color:var(--blue); font-weight:600; text-decoration:none}
+.su-link:hover{text-decoration:underline}
+.su-link:focus-visible{outline:2px solid var(--blue); outline-offset:2px; border-radius:3px}
+.su-err{margin:16px 0 0; padding:12px 14px; border-radius:10px; background:#FDECEA; font-size:13.5px; line-height:1.5; font-weight:600; color:#A32F2F}
+.su-btn{
+  display:block; width:100%; height:54px; margin-top:22px; border-radius:10px; border:none;
+  background:var(--blue); color:#fff; font:inherit; font-size:16px; font-weight:700; letter-spacing:-0.02em;
+  cursor:pointer; text-align:center; transition:background .12s;
 }
-.agree input{
-  width:15px; height:15px; margin:1px 0 0; flex-shrink:0;
-  accent-color:var(--brand); cursor:pointer;
+.su-btn:hover:not(:disabled){background:var(--blue-dark)}
+.su-btn:focus-visible{outline:2px solid var(--blue); outline-offset:3px}
+.su-btn:disabled{background:#D5DCE1; color:#7C8A97; cursor:not-allowed}
+.su-btn-link{line-height:54px; text-decoration:none}
+.su-foot{margin:20px 0 0; text-align:center; font-size:14px; color:var(--ink-3)}
+.su-done{margin:0 0 14px; font-size:15px; line-height:1.7; color:var(--ink-2); word-break:keep-all}
+.su-done b{color:var(--ink); font-weight:700}
+
+@media (max-width:899px){
+  .su-stage{grid-template-columns:1fr}
+  .su-side{position:static; height:auto; padding:22px 20px 24px}
+  .su-pitch{margin:22px 0 0; max-width:none}
+  .su-title{font-size:25px}
+  .su-slip{margin-top:16px; padding:0; background:none; box-shadow:none; color:#fff; border-radius:0}
+  .su-slip-head,.su-slip-rows{display:none}
+  .su-track{margin:0}
+  .su-track li{border-top-color:rgba(255,255,255,.28); color:#B9C6D4; font-size:13.5px}
+  .su-track li.now{border-top-color:#fff; color:#fff}
+  .su-after{display:none}
+  .su-trial{margin-top:14px; font-size:14px}
+  .su-main{padding:28px 20px 44px}
+  .su-h2{font-size:22px; margin-bottom:20px}
 }
-.auth-err{margin:12px 0 0; font-size:13px; color:var(--danger); line-height:1.5}
-.btn-primary{
-  display:block; width:100%; height:48px; margin-top:18px; border-radius:5px; border:none;
-  background:var(--brand); color:#fff; font-size:15px; font-weight:700;
-  letter-spacing:-0.02em; cursor:pointer; transition:background .12s; text-align:center;
+@media (max-width:379px){
+  .su-row{grid-template-columns:1fr}
 }
-.btn-link{line-height:48px; text-decoration:none}
-.btn-primary:hover:not(:disabled){background:var(--brand-dark)}
-.btn-primary:disabled{background:#D5DAE2; color:#8E98A8; cursor:not-allowed}
-.auth-join{margin:22px 0 0; text-align:center; font-size:13px; color:var(--ink-2)}
-.link{color:var(--ink-2); cursor:pointer; text-decoration:none}
-.link.strong{font-weight:600; color:var(--brand)}
+@media (prefers-reduced-motion:reduce){
+  .su-ctl,.su-seg-btn,.su-btn,.su-bars i{transition:none}
+}
 `;
