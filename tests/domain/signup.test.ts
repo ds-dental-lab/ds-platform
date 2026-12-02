@@ -25,6 +25,7 @@ import {
 const form = (over: Partial<SignupForm> = {}): SignupForm => ({
   name: '김원장',
   email: 'won@clinic.co.kr',
+  emailConfirm: 'won@clinic.co.kr',
   password: 'goodpass1',
   passwordConfirm: 'goodpass1',
   orgType: 'clinic',
@@ -361,3 +362,24 @@ describe('서버가 답을 못 줬을 때', () => {
   });
 });
 
+
+describe('이메일을 두 번 적습니다 — 가입 때의 메일 인증을 없애는 대신 (2026-12-02)', () => {
+  it('★ 다르면 못 보냅니다 — 틀린 주소로 비밀번호 찾기 번호가 가면 안 됩니다', () => {
+    const verdict = checkSignup(form({ email: 'won@clinic.co.kr', emailConfirm: 'won@clinic.co.kt' }));
+    expect(verdict.ok).toBe(false);
+    if (!verdict.ok) expect(verdict.reason).toContain('이메일이 서로 다릅니다');
+  });
+
+  it('비워 두면 못 보냅니다', () => {
+    expect(checkSignup(form({ emailConfirm: '' })).ok).toBe(false);
+  });
+
+  it('대소문자와 앞뒤 빈칸은 봐줍니다', () => {
+    expect(checkSignup(form({ email: 'Won@Clinic.co.kr', emailConfirm: ' won@clinic.co.kr ' })).ok).toBe(true);
+  });
+
+  it('모양이 틀린 것부터 말합니다 — 다르다는 말이 먼저 나오지 않습니다', () => {
+    const verdict = checkSignup(form({ email: 'won', emailConfirm: 'other' }));
+    if (!verdict.ok) expect(verdict.reason).toBe('이메일 모양이 아닙니다');
+  });
+});

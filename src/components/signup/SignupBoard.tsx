@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { submitApproveSignup, submitRejectSignup } from '@/server/actions/signup';
 import { SECTOR_LABEL, STATUS_LABEL } from '@/server/domain/signup';
 import type { SignupRow } from '@/server/repositories/signup';
+import { formatPhone } from '@/server/domain/alimtalk';
 
 export interface SignupBoardProps {
   pending: SignupRow[];
@@ -85,6 +86,8 @@ export default function SignupBoard({ pending, handled }: SignupBoardProps) {
                   <Th>기관 이름</Th>
                   <Th>담당자</Th>
                   <Th>이메일</Th>
+                  {/* ★ 승인할 때 전화로 확인할 수 있게 (2026-12-02) — 가입 때의 메일 인증을 없애는 대신입니다 */}
+                  <Th>휴대전화</Th>
                   <Th className="text-right">처리</Th>
                 </tr>
               </thead>
@@ -107,6 +110,15 @@ export default function SignupBoard({ pending, handled }: SignupBoardProps) {
                     <Td className="font-bold text-[#1A2130]">{row.orgName}</Td>
                     <Td className="text-[#4A5567]">{row.name}</Td>
                     <Td className="text-[#4A5567]">{row.email}</Td>
+                    <Td className="tabular-nums text-[#4A5567]">
+                      {row.tel ? (
+                        <a href={`tel:${row.tel}`} className="hover:underline">
+                          {formatPhone(row.tel)}
+                        </a>
+                      ) : (
+                        '—'
+                      )}
+                    </Td>
                     <Td className="text-right">
                       <span className="flex justify-end gap-1.5">
                         <button

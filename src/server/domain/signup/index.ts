@@ -62,6 +62,15 @@ export interface SignupForm {
   /** 비밀번호 확인 — 같아야 합니다 (사용자 요청 2026-09-14). 승인 대기 사이에 오타를 잊기 쉽습니다 */
   passwordConfirm: string;
   /**
+   * 이메일 확인 — 같아야 합니다 (2026-12-02).
+   *
+   * ★ 가입할 때의 메일 인증을 없애기로 했습니다 (사용자 — "실제 해보니 번거롭다, 어차피 내가 승인한다").
+   *   인증이 하던 일 둘 중 '아무나 못 들어오게' 는 센터의 승인이 이미 막습니다. 남는 것은
+   *   '주소를 틀리게 적는 것' 입니다 — 틀린 주소가 남의 메일이면 **비밀번호 찾기 번호가 그 사람에게**
+   *   갑니다. 환자 정보가 든 계정입니다. 그래서 두 번 적게 합니다.
+   */
+  emailConfirm: string;
+  /**
    * 이용약관과 개인정보 처리방침에 동의했는가.
    *
    * ★ 약관 제5조 — 이용계약은 **동의하고 신청한 뒤 승인**으로 성립합니다.
@@ -93,6 +102,10 @@ export function checkSignup(form: SignupForm): Verdict {
   if (!email) return { ok: false, reason: '이메일을 넣어 주세요' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, reason: '이메일 모양이 아닙니다' };
+  }
+  // ★ 대소문자는 가리지 않습니다 — 메일 주소는 그렇게 씁니다. 앞뒤 빈칸도 봐줍니다
+  if (email.toLowerCase() !== form.emailConfirm.trim().toLowerCase()) {
+    return { ok: false, reason: '이메일이 서로 다릅니다 — 한 번 더 확인해 주세요' };
   }
 
   if (!form.password) return { ok: false, reason: '비밀번호를 넣어 주세요' };

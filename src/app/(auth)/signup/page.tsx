@@ -101,6 +101,7 @@ export default function SignupPage() {
   const router = useRouter();
 
   const [email, setEmail] = useState('');
+  const [emailConfirm, setEmailConfirm] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [name, setName] = useState('');
@@ -128,10 +129,15 @@ export default function SignupPage() {
 
   const strength = passwordStrength(password);
   // 다 적기 전에는 빨간 말을 안 띄웁니다 — 확인 칸 길이가 비밀번호 이상일 때부터
+  // 다 적었는데 다를 때만 — 치는 도중에는 빨갛게 하지 않습니다
+  const emailMismatch =
+    emailConfirm.trim().length > 0 &&
+    emailConfirm.trim().length >= email.trim().length &&
+    emailConfirm.trim().toLowerCase() !== email.trim().toLowerCase();
   const confirmMismatch = passwordConfirm.length > 0 && passwordConfirm.length >= password.length && passwordConfirm !== password;
 
   async function handleSignup() {
-    const verdict = checkSignup({ name, email, password, passwordConfirm, orgType, orgName, phone, agreed });
+    const verdict = checkSignup({ name, email, emailConfirm, password, passwordConfirm, orgType, orgName, phone, agreed });
     if (!verdict.ok) {
       setError(verdict.reason);
       return;
@@ -324,6 +330,22 @@ export default function SignupPage() {
                 autoComplete="username"
                 onChange={(e) => setEmail(e.target.value)}
               />
+
+              {/*
+                ★ 이메일을 한 번 더 (2026-12-02). 가입 때의 메일 인증을 없애는 대신입니다 —
+                  틀린 주소로 가입되면 비밀번호 찾기 번호가 남에게 갑니다 (domain/signup 의 주석).
+                ★ 붙여넣기를 막지 않습니다. 막으면 긴 주소를 두 번 치다 둘 다 틀립니다.
+              */}
+              <input
+                className={'ctl' + (emailMismatch ? ' bad' : '')}
+                type="email"
+                placeholder="이메일 한 번 더"
+                value={emailConfirm}
+                autoComplete="off"
+                aria-invalid={emailMismatch || undefined}
+                onChange={(e) => setEmailConfirm(e.target.value)}
+              />
+              {emailMismatch && <p className="pw-mismatch">이메일이 서로 다릅니다</p>}
 
               <div className="pw-wrap">
                 <input
