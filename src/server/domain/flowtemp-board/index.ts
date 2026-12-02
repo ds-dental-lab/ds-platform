@@ -25,6 +25,8 @@ export interface FlowJob {
   createdAt: string;
   /** 설계 파일이 주문에 올라온 때. 아직이면 null */
   designedAt: string | null;
+  /** 그 설계 파일 — 목록에서 바로 내려받습니다. 없으면 null */
+  designFileId: string | null;
   /** 치과가 ✕ 로 그만둔 때 */
   dismissedAt: string | null;
   /** 설계를 스스로 다시 건 횟수 */
@@ -210,6 +212,15 @@ export function flowList(rows: FlowView[], show: FlowShow): FlowView[] {
           : r.bucket === 'running' || r.bucket === 'trouble',
   );
   return [...picked].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+/**
+ * 목록에서 지울 수 있는가 (사용자 요청 2026-12-02).
+ *
+ * ★ 끝난 것·닫힌 것만. 도는 것·멈춘 것이 화면에서 사라지면 손써야 할 건을 아무도 모릅니다.
+ */
+export function canHideFlow(r: { bucket: FlowBucket }): boolean {
+  return r.bucket === 'finished' || r.bucket === 'closed';
 }
 
 /** 목록의 '결과' 칸 — 닫힌 건은 왜 닫혔는지, 나머지는 책갈피와 같은 상태 글 */

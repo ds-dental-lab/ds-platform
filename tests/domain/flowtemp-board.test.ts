@@ -1,6 +1,7 @@
 // 센터 FlowTemp 화면의 규칙 (2026-12-02)
 import { describe, expect, it } from 'vitest';
 import {
+  canHideFlow,
   clinicTally,
   creditsTone,
   flowBucket,
@@ -41,6 +42,7 @@ const row = (over: Partial<FlowJob> = {}, j: Partial<AutoJob> = {}): FlowJob => 
   teeth: [35],
   createdAt: '2026-12-02T15:30:00+09:00',
   designedAt: null,
+  designFileId: null,
   dismissedAt: null,
   designTries: 0,
   reprints: 0,
@@ -218,5 +220,17 @@ describe('임시치아 목록 — 골라 보기 (사용자 2026-12-02)', () => {
     expect(flowResult(flowView(row({ dismissedAt: '2026-12-02T15:50:00+09:00' }, { step: 'failed' }), NOW))).toBe('치과가 그만둠');
     expect(flowResult(flowView(row({}, { designStage: 'ended' }), NOW))).toBe('평소대로 진행');
     expect(flowResult(rows[0])).toBe('출력 완료');
+  });
+});
+
+describe('목록에서 지우기 (사용자 2026-12-02)', () => {
+  it('끝난 것·닫힌 것은 지울 수 있습니다', () => {
+    expect(canHideFlow({ bucket: 'finished' })).toBe(true);
+    expect(canHideFlow({ bucket: 'closed' })).toBe(true);
+  });
+
+  it('★ 도는 것·멈춘 것은 못 지웁니다 — 손써야 할 건이 사라지면 아무도 모릅니다', () => {
+    expect(canHideFlow({ bucket: 'running' })).toBe(false);
+    expect(canHideFlow({ bucket: 'trouble' })).toBe(false);
   });
 });

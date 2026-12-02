@@ -20,6 +20,12 @@ import type { FlowJob } from '@/server/domain/flowtemp-board';
 export const FLOW_BOARD_DAYS = 31;
 const MAX_ROWS = 300;
 
+/**
+ * 센터가 FlowTemp 목록에서 지운 줄 — 이 사건이 있는 주문은 화면에 안 나옵니다 (2026-12-02).
+ * ★ 주문·작업 줄은 그대로입니다. 이 사건을 안 읽으면 다시 보입니다.
+ */
+export const FLOW_HIDDEN_EVENT = 'order.auto_print.board_hidden';
+
 /** 설계 일꾼이 주문에 올리는 설계 파일의 이름 머리 */
 const DESIGN_FILE_PREFIX = '자동디자인';
 
@@ -78,16 +84,20 @@ export async function flowBoard(designOrgId: string): Promise<FlowBoardResult> {
   // 설계 파일이 올라온 때 — 주문마다 가장 **나중** 것 (다시 뽑으면 새로 올라옵니다)
   const { data: files, error: fileError } = await admin
     .from('order_files')
-    .select('order_id, created_at, file_name')
+    .select('id, order_id, created_at, file_name')
     .in('order_id', orderIds)
     .is('deleted_at', null)
     .like('file_name', `${DESIGN_FILE_PREFIX}%`);
   if (fileError) return { ok: false, error: fileError.message };
 
   const designedAt = new Map<string, string>();
-  for (const f of (files ?? []) as { order_id: string; created_at: string }[]) {
+  const designFileId = new Map<string, string>();
+  for (const f of (files ?? []) as { id: string; order_id: string; created_at: string }[]) {
     const seen = designedAt.get(f.order_id);
-    if (!seen || f.created_at > seen) designedAt.set(f.order_id, f.created_at);
+    if (!seen || f.created_at > seen) {
+      designedAt.set(f.order_id, f.created_at);
+      designFileId.set(f.order_id, f.id);
+    }
   }
 
   // 다시 뽑기·일시 정지 횟수 — 지워지지 않는 사건 줄에서 셉니다
@@ -95,17 +105,23 @@ export async function flowBoard(designOrgId: string): Promise<FlowBoardResult> {
     .from('domain_events')
     .select('aggregate_id, event_type')
     .in('aggregate_id', orderIds)
-    .in('event_type', ['order.auto_print.reprint', 'order.auto_print.paused']);
+    .in('event_type', ['order.auto_print.reprint', 'order.auto_print.paused', FLOW_HIDDEN_EVENT]);
   if (eventError) return { ok: false, error: eventError.message };
 
   const reprints = new Map<string, number>();
   const pauses = new Map<string, number>();
+  const hidden = new Set<string>();
   for (const e of (events ?? []) as { aggregate_id: string; event_type: string }[]) {
+    if (e.event_type === FLOW_HIDDEN_EVENT) {
+      hidden.add(e.aggregate_id);
+      continue;
+    }
     const into = e.event_type === 'order.auto_print.reprint' ? reprints : pauses;
     into.set(e.aggregate_id, (into.get(e.aggregate_id) ?? 0) + 1);
   }
 
-  const jobs: FlowJob[] = rows.map((r) => {
+  // ★ 센터가 목록에서 지운 줄은 여기서 뺍니다 — 위쪽 묶음·치과별 건수에서도 함께 빠집니다
+  const jobs: FlowJob[] = rows.filter((r) => !hidden.has(r.order_id)).map((r) => {
     const job: AutoJob = {
       step: r.step as AutoJob['step'],
       bedClearedAt: r.bed_cleared_at,
@@ -129,6 +145,7 @@ export async function flowBoard(designOrgId: string): Promise<FlowBoardResult> {
       teeth: [...new Set((r.orders.order_items ?? []).map((i) => i.tooth_number))].sort((a, b) => a - b),
       createdAt: r.created_at,
       designedAt: designedAt.get(r.order_id) ?? null,
+      designFileId: designFileId.get(r.order_id) ?? null,
       dismissedAt: r.dismissed_at,
       designTries: r.design_tries ?? 0,
       reprints: reprints.get(r.order_id) ?? 0,

@@ -18,6 +18,7 @@ import { deviceRole, deviceState, stateLabel, CREDITS_LOW, type DeviceState } fr
 import {
   clinicTally,
   creditsTone,
+  canHideFlow,
   elapsedMinutes,
   FLOW_SHOWS,
   flowList,
@@ -34,6 +35,7 @@ import {
 import type { BoardTone } from '@/server/domain/auto-print';
 import TickRefresh from '@/components/layout/TickRefresh';
 import FlowTempTabs from '@/components/flowtemp/FlowTempTabs';
+import FlowRowActions from '@/components/flowtemp/FlowRowActions';
 
 export const dynamic = 'force-dynamic';
 
@@ -387,7 +389,7 @@ export default async function DesignFlowTempPage({
             </p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-[#E8EBF0] bg-white">
-              <table className="w-full min-w-[720px] border-collapse text-[13px]">
+              <table className="w-full min-w-[860px] border-collapse text-[13px]">
                 <thead>
                   <tr className="text-left text-[12px] text-[#7C8595]">
                     <th className="px-4 py-2 font-semibold">주문한 때</th>
@@ -396,7 +398,10 @@ export default async function DesignFlowTempPage({
                     <th className="px-3 py-2 font-semibold">치식</th>
                     <th className="px-3 py-2 font-semibold">결과</th>
                     <th className="px-3 py-2 text-right font-semibold">걸린 시간</th>
-                    <th className="px-4 py-2 font-semibold">주문번호</th>
+                    <th className="px-3 py-2 font-semibold">주문번호</th>
+                    <th className="px-4 py-2 text-right font-semibold">
+                      <span className="sr-only">설계 파일 · 지우기</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -437,13 +442,21 @@ export default async function DesignFlowTempPage({
                           ) : null}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-[#4A5567]">{took}</td>
-                        <td className="whitespace-nowrap px-4 py-2">
+                        <td className="whitespace-nowrap px-3 py-2">
                           <Link
                             href={`/design/orders/${r.orderId}`}
                             className="font-semibold tabular-nums text-[#1279E8] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1279E8]"
                           >
                             {r.orderNo}
                           </Link>
+                        </td>
+                        <td className="px-4 py-1.5">
+                          <FlowRowActions
+                            orderId={r.orderId}
+                            orderNo={r.orderNo}
+                            designFileId={r.designFileId}
+                            canHide={canHideFlow(r)}
+                          />
                         </td>
                       </tr>
                     );
