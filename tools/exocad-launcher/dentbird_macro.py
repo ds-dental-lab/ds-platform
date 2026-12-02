@@ -361,6 +361,191 @@ def to_missing(d, teeth: list[int], say=print) -> None:
         say(f"주문에 없는 폰틱 {n} 은 결손치로 돌려 빼고 진행합니다")
 
 
+# ---------------------------------------------------------------- 주문에 없는 치아 빼기 (2026-12-02)
+#
+# ★★ 왜 — 덴트버드 AI 는 주문서를 모릅니다. 스캔만 보고 "이 이는 크라운, 이 빈자리는 폰틱" 을 스스로 정합니다.
+#   그래서 주문은 47번 하나인데 46번 빈자리를 폰틱으로 잡아 "브릿지 46-47" 로 묶거나(제일치과 3건),
+#   35번 하나인데 25번도 크라운으로 잡았습니다(래미안 1건). 전에는 치식이 다르면 그 자리에서 포기해
+#   치과가 주문을 취소했습니다. 사람이 46번을 결손치로 돌리기만 하면 되는 일이었습니다.
+# ★ 그래서 **맞춰 보고, 안 맞춰지면 포기**합니다.
+#     ① 주문서의 이가 화면에서 전부 크라운이어야 합니다 — 하나라도 아니면 전처럼 멈춥니다.
+#     ② 주문서에 없는 폰틱은 결손치로, 주문서에 없는 크라운은 자연치로 돌립니다.
+#     ③ 다시 읽어 주문서와 **똑같은지** 봅니다. 다르면 멈춥니다.
+#   주문에 없는 이가 만들어질 길은 생기지 않습니다 — ③ 과 설계 화면의 재확인, 내보낸 파일 이름 확인이 그대로입니다.
+# ★ 화면 글이 아니라 **이름표마다 눌러서** 종류를 읽습니다. 묶인 상태에서는 "브릿지 46-47" 한 줄만 보여
+#   안의 크라운이 글에 안 나옵니다 (그래서 "치식을 못 읽었습니다" 였습니다).
+# ★ 단추 이름(2026-12-02 실화면): tooth-planning-type-{natural-full-crown, partial-crown, implant-full-crown,
+#   pontic, natural, missing}. 지금 종류는 aria-pressed="true".
+
+CROWN_TYPES = ("natural-full-crown", "partial-crown", "implant-full-crown")
+TYPE_WORD = {"natural-full-crown": "크라운", "partial-crown": "인레이·온레이", "implant-full-crown": "임플란트 크라운",
+             "pontic": "폰틱", "natural": "자연치", "missing": "결손치"}
+
+_CLOSE_PANELS_JS = (
+    "document.querySelector('[data-testid=pontic-guide-close-btn]')?.click();"
+    "document.querySelector('[data-testid=tooth-planning-close-btn]')?.click();")
+_PRESSED_JS = (
+    "const s=[...document.querySelectorAll('[data-testid^=tooth-planning-type-]')]"
+    ".find(e=>e.getAttribute('aria-pressed')==='true');"
+    "return s ? s.getAttribute('data-testid').replace('tooth-planning-type-','') : null;")
+
+
+def _open_planning(d, number: int) -> bool:
+    """이름표를 눌러 '치아 번호·종류' 칸을 엽니다. 화면이 덜 떴으면 한 번에 안 열려 네 번까지 누릅니다"""
+    d.execute_script(_CLOSE_PANELS_JS)
+    time.sleep(0.8)
+    for _ in range(4):
+        if not _click_label(d, number):
+            return False
+        time.sleep(1.5)
+        if d.execute_script("return !!document.querySelector('[data-testid^=tooth-planning-type-]')"):
+            return True
+    return False
+
+
+def label_type(d, number: int) -> str | None:
+    """이 이름표의 지금 종류 — 못 읽으면 None"""
+    if not _open_planning(d, number):
+        return None
+    kind = d.execute_script(_PRESSED_JS)
+    d.execute_script(_CLOSE_PANELS_JS)
+    time.sleep(0.6)
+    return kind
+
+
+#: 치열 순서 — 브릿지 '46-47', '13-23' 이 어느 이들을 품는지 셉니다
+ARCH_UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
+ARCH_LOWER = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
+
+
+def arch_span(a: int, b: int) -> list[int]:
+    """치열에서 a 부터 b 까지의 이 (둘 포함). 위아래가 섞였으면 빈 목록"""
+    for arch in (ARCH_UPPER, ARCH_LOWER):
+        if a in arch and b in arch:
+            i, j = sorted((arch.index(a), arch.index(b)))
+            return arch[i:j + 1]
+    return []
+
+
+def planned_teeth(setter: str) -> tuple[list[int], list[int], list[int]]:
+    """
+    '디자인 파라미터' 칸의 글에서 — (크라운이라고 적힌 이, 폰틱이라고 적힌 이, 브릿지 묶음이 품은 이)
+
+    ★ 묶음 안의 이는 글에 종류가 안 나옵니다("브릿지 46-47" 한 줄). 그 이들만 이름표를 눌러 읽습니다.
+    """
+    crowns = sorted({int(n) for n in re.findall(r"크라운\s*([1-4][1-8])", setter)})
+    pontics = sorted({int(n) for n in re.findall(r"폰틱\s*([1-4][1-8])", setter)})
+    inside: set[int] = set()
+    for x, y in re.findall(r"브릿지\s*([1-4][1-8])\s*-\s*([1-4][1-8])", setter):
+        inside.update(arch_span(int(x), int(y)))
+    return crowns, pontics, sorted(inside - set(crowns) - set(pontics))
+
+
+def screen_plan(d) -> dict[int, str]:
+    """
+    화면이 **보철로 잡은 이**와 그 종류 — {47: 'natural-full-crown', 46: 'pontic'}
+
+    ★★ 보철로 적힌 이만 봅니다 (사용자 2026-12-02 — "13,14,15 번을 왜 건드려"). 처음에는 이름표를 전부
+      열어 읽었는데, 주문과 관계없는 자연치까지 하나씩 눌려 화면이 어지럽고 한 건에 30초가 더 들었습니다.
+    ★ 글에 '크라운 N'·'폰틱 N' 으로 적힌 이는 누르지 않고 그대로 믿고, 종류만 눌러서 확인합니다 —
+      크라운에도 세 가지(자연치·부분·임플란트)가 있어 되돌릴 때 같은 종류로 찍어야 합니다.
+    """
+    setter = _setter_text(d)
+    crowns, pontics, inside = planned_teeth(setter)
+    plan: dict[int, str] = {}
+    for n in sorted(set(crowns) | set(pontics) | set(inside)):
+        kind = label_type(d, n)
+        if kind:
+            plan[n] = kind
+    return plan
+
+
+def _setter_text(d) -> str:
+    """'디자인 파라미터' 칸의 글 — 화면 전체가 아니라 이 칸만 (상태 목록·이름표의 숫자가 섞이지 않게)"""
+    return d.execute_script(
+        "return document.querySelector('[data-testid=workspace-preparation-tooth-info-setter]')?.innerText||''") or ""
+
+
+def set_type(d, number: int, kind: str) -> None:
+    """이름표 → 종류 → 적용. 이미 그 종류면(적용이 잠겨 있으면) 그냥 닫습니다"""
+    if not _open_planning(d, number):
+        raise Stop(f"{number}번의 이름표를 열지 못했습니다 — 주문에 없는 치아라 사람이 빼 주세요")
+    click(d, f"tooth-planning-type-{kind}")
+    time.sleep(0.8)
+    locked = d.execute_script(
+        "const b=document.querySelector('[data-testid=tooth-planning-apply-btn]'); return !b || b.disabled;")
+    if not locked:
+        click(d, "tooth-planning-apply-btn")
+        time.sleep(3.5)
+    d.execute_script(_CLOSE_PANELS_JS)
+    time.sleep(0.8)
+
+
+def plan_words(plan: dict[int, str]) -> str:
+    """기록에 적을 한 줄 — 손댈 것(크라운·폰틱)만. '크라운 47 · 폰틱 46'"""
+    shown = [(n, k) for n, k in sorted(plan.items()) if k in CROWN_TYPES or k == "pontic"]
+    return " · ".join(f"{TYPE_WORD.get(k, k)} {n}" for n, k in shown) or "보철 없음"
+
+
+def plan_fix(plan: dict[int, str], want: list[int], pontics: list[int]) -> list[tuple[int, str]]:
+    """
+    화면의 계획을 주문서에 맞추려면 무엇을 바꿔야 하는가 — [(치아, 바꿀 종류), …]
+
+    ★ 주문서의 이가 화면에서 크라운이 아니면 **못 맞춥니다**(Stop). 35번을 주문했는데 25번만 잡힌 경우가
+      여기입니다 — 치식을 잘못 적었을 수 있어 사람이 봐야 합니다.
+    ★ 주문서의 폰틱 자리는 건드리지 않습니다 — 뒤의 mark_pontics 가 찍습니다.
+    """
+    lost = [t for t in sorted(want) if plan.get(t) not in CROWN_TYPES]
+    if lost:
+        raise Stop(
+            f"치식이 주문서와 다릅니다 — 주문서 {sorted(want)} 중 {lost} 이(가) 화면에서 크라운이 아닙니다 "
+            f"(화면: {plan_words(plan)})")
+    keep = set(want) | set(pontics)
+    steps: list[tuple[int, str]] = []
+    for n, kind in sorted(plan.items()):
+        if n in keep:
+            continue
+        if kind == "pontic":
+            steps.append((n, "missing"))
+        elif kind in CROWN_TYPES:
+            steps.append((n, "natural"))
+    return steps
+
+
+def plan_matches(plan: dict[int, str], want: list[int], pontics: list[int]) -> bool:
+    """맞춘 뒤의 화면이 주문서와 **똑같은가** — 크라운은 주문서 그대로, 폰틱은 주문서의 폰틱 안에서만"""
+    crowns = sorted(n for n, k in plan.items() if k in CROWN_TYPES)
+    stray = [n for n, k in plan.items() if k == "pontic" and n not in set(pontics)]
+    return crowns == sorted(want) and not stray
+
+
+def reconcile(d, want: list[int], pontics: list[int], say=print) -> list[int]:
+    """주문에 없는 치아를 빼고, 화면이 주문서와 같아졌는지 확인합니다. 돌려주는 것: 화면의 크라운 치식"""
+    plan = screen_plan(d)
+    if not plan:
+        raise Stop("치식을 못 읽었습니다 — 화면을 보고 사람이 확인해 주세요")
+    say(f"덴트버드의 계획: {plan_words(plan)}")
+    steps = plan_fix(plan, want, pontics)
+
+    for n, kind in steps:
+        set_type(d, n, kind)
+        say(f"주문에 없는 {TYPE_WORD.get(plan[n], plan[n])} {n} 은 {TYPE_WORD[kind]}로 돌려 빼고 진행합니다")
+
+    # ★ 한 개짜리 주문인데 '브릿지 47-47' 같은 **반쪽 묶음**이 남습니다 (2026-12-02 실화면). 그대로 가면 설계
+    #   화면이 "브릿지 준비됨 · 조립 안 됨" 으로 떠서 내보내기 이름이 브릿지가 됩니다. 그 이를 자연치로 풀었다
+    #   같은 종류로 다시 찍으면 "크라운 47" 로 돌아옵니다 — 그 상태로 생성까지 되는 것을 확인했습니다.
+    if len(set(want) | set(pontics)) == 1 and want[0] not in detected_teeth(d):
+        kind = plan[want[0]]
+        set_type(d, want[0], "natural")
+        set_type(d, want[0], kind)
+        say(f"{want[0]}번에 남은 묶음을 풀어 단독 크라운으로 되돌렸습니다")
+
+    after = screen_plan(d) if steps else plan
+    if not plan_matches(after, want, pontics):
+        raise Stop(f"주문에 없는 치아를 빼도 주문서와 안 맞습니다 — 주문서 {sorted(want)} · 화면: {plan_words(after)}")
+    return sorted(n for n, k in after.items() if k in CROWN_TYPES)
+
+
 def mark_pontics(d, pontics: list[int], say=print) -> None:
     """결손 자리를 폰틱으로 찍습니다 — 이름표 → '폰틱' → 적용.
 
@@ -486,10 +671,11 @@ def run(scans: list[Path], want: list[int], say=print, mark=lambda stage, note=N
     say(f"덴트버드가 잡은 치식: {got or '못 읽음'}")
 
     # ★★★ 여기가 이 매크로의 핵심입니다. 넘어가지 않습니다.
-    if not got:
-        raise Stop("치식을 못 읽었습니다 — 화면을 보고 사람이 확인해 주세요")
+    # ★ 다르면 바로 포기하지 않고 **주문에 없는 치아를 빼 봅니다** (2026-12-02, reconcile 의 주석).
+    #   빼고도 안 맞으면 거기서 멈춥니다. 글로 읽은 치식이 주문서와 같으면 전과 똑같이 지나갑니다.
     if sorted(got) != sorted(want):
-        raise Stop(f"치식이 주문서와 다릅니다 — 주문서 {want} · 덴트버드 {got}")
+        got = reconcile(d, want, pontics, say)
+        say(f"맞춘 뒤의 치식: {got}")
     # ★ 주문서에 없는 폰틱(덴트버드가 빠진 자리를 스스로 잡은 것)은 결손치로 돌려 뺍니다 (2026-11-10).
     #   위 치식 견주기는 크라운만 봐서, 그대로 두면 주문에 없는 폰틱이 같이 생성·내보내집니다.
     extra = [p for p in listed_pontics(text(d)) if p not in set(pontics or [])]
