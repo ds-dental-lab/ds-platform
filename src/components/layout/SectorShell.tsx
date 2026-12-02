@@ -204,11 +204,13 @@ export default function SectorShell({
 
   // ★ 메뉴 주소에 물음표(기본 필터)가 붙어 있어도 켜짐 판별은 경로만 봅니다 (2026-10-20)
   const pathOf = (href: string) => href.split('?')[0];
+  // ★ 탭으로 묶인 화면(also)에 있을 때도 그 메뉴가 켜집니다 (2026-12-02 — FlowTemp 안의 기기 탭)
   const activeHref = items
-    .map((item) => item.href)
-    .filter((href): href is string => Boolean(href))
-    .filter((href) => (pathOf(href) === root ? pathname === root : pathname.startsWith(pathOf(href))))
-    .sort((a, b) => pathOf(b).length - pathOf(a).length)[0];
+    .flatMap((item) =>
+      item.href ? [item.href, ...(item.also ?? [])].map((path) => ({ href: item.href as string, path: pathOf(path) })) : [],
+    )
+    .filter((c) => (c.path === root ? pathname === root : pathname.startsWith(c.path)))
+    .sort((a, b) => b.path.length - a.path.length)[0]?.href;
 
   async function handleLogout() {
     const supabase = createClient();

@@ -177,6 +177,22 @@ export function clinicTally(rows: FlowView[]): ClinicTally[] {
   return [...by.values()].sort((a, b) => b.total - a.total || a.clinicName.localeCompare(b.clinicName, 'ko'));
 }
 
+/** 도는 것·멈춘 것이 있을 때 다시 읽는 간격(초) */
+export const TICK_BUSY_SEC = 30;
+/** 아무것도 없을 때 */
+export const TICK_IDLE_SEC = 120;
+
+/**
+ * 화면을 몇 초마다 다시 읽을까 (사용자 2026-12-02 — "30초마다 읽으면 부담되는 거 아냐?").
+ *
+ * ★ 하루 대부분은 도는 건이 없습니다. 그 시간에도 30초마다 읽던 것을 2분으로 늦춥니다 —
+ *   부르는 횟수가 4분의 1로 줄고, 출력이 도는 동안은 전처럼 바로 보입니다.
+ * ★ 새 주문은 최대 2분 늦게 보입니다. 주문이 들어오면 종 알림은 따로 울립니다.
+ */
+export function tickSeconds(rows: { bucket: FlowBucket }[]): number {
+  return rows.some((r) => r.bucket === 'trouble' || r.bucket === 'running') ? TICK_BUSY_SEC : TICK_IDLE_SEC;
+}
+
 export type CreditsTone = 'unknown' | 'ok' | 'low' | 'empty';
 
 /**

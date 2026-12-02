@@ -9,6 +9,7 @@ import {
   flowView,
   minutesLabel,
   sortFlow,
+  tickSeconds,
   type FlowJob,
 } from '@/server/domain/flowtemp-board';
 import { PAUSE_MARK, type AutoJob } from '@/server/domain/auto-print';
@@ -170,5 +171,17 @@ describe('남은 내보내기 횟수의 빛깔', () => {
     expect(creditsTone(20)).toBe('ok');
     expect(creditsTone(5)).toBe('low');
     expect(creditsTone(0)).toBe('empty');
+  });
+});
+
+describe('다시 읽는 간격 — 도는 것이 없으면 늦춥니다', () => {
+  it('도는 것이나 멈춘 것이 있으면 30초', () => {
+    expect(tickSeconds([{ bucket: 'finished' }, { bucket: 'running' }])).toBe(30);
+    expect(tickSeconds([{ bucket: 'trouble' }])).toBe(30);
+  });
+
+  it('★ 끝난 것·닫힌 것뿐이거나 비어 있으면 2분', () => {
+    expect(tickSeconds([{ bucket: 'finished' }, { bucket: 'closed' }])).toBe(120);
+    expect(tickSeconds([])).toBe(120);
   });
 });

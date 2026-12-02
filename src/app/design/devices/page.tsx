@@ -27,6 +27,7 @@ import {
 } from '@/server/domain/device-health';
 import { AGENT_VERSION } from '@/server/domain/agent';
 import TickRefresh from '@/components/layout/TickRefresh';
+import FlowTempTabs from '@/components/flowtemp/FlowTempTabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,6 +92,8 @@ export default async function DesignDevicesPage() {
   return (
     <div className="mx-auto max-w-[900px] pb-10">
       <TickRefresh everySec={30} />
+      {/* ★ FlowTemp 메뉴 안의 '기기' 탭입니다 (2026-12-02) — 왼쪽 메뉴 줄은 없어졌습니다 */}
+      <FlowTempTabs />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#1A2130]">기기 상태</h1>

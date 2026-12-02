@@ -4,7 +4,7 @@
 // FlowTemp 화면 — 임시치아가 지금 어떻게 돌고 있는지 (사용자 요청 2026-12-02).
 //
 // ★ 센터 관리자만 봅니다. 직원·치과·기공소에는 메뉴도 주소도 안 열립니다(404).
-// ★ 30초마다 저절로 다시 그립니다 — 켜 두고 보는 화면입니다.
+// ★ 저절로 다시 그립니다 — 도는 것·멈춘 것이 있으면 30초, 없으면 2분 (domain 의 tickSeconds).
 // ★ 여기서는 **보기만** 합니다. 다시 걸기·그만두기는 주문 상세에 있고, 주문번호를 누르면 갑니다.
 //   같은 단추가 두 군데 있으면 한쪽만 고쳐져 어긋납니다.
 // ★ 묶음 순서 — 멈춘 것 → 도는 것 → 끝난 것. 손써야 할 것이 맨 위입니다.
@@ -22,12 +22,14 @@ import {
   flowView,
   minutesLabel,
   sortFlow,
+  tickSeconds,
   type CreditsTone,
   type FlowHand,
   type FlowView,
 } from '@/server/domain/flowtemp-board';
 import type { BoardTone } from '@/server/domain/auto-print';
 import TickRefresh from '@/components/layout/TickRefresh';
+import FlowTempTabs from '@/components/flowtemp/FlowTempTabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -196,6 +198,7 @@ export default async function DesignFlowTempPage() {
   if (!board.ok) {
     return (
       <div className="mx-auto max-w-[900px] pb-10">
+        <FlowTempTabs />
         <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#1A2130]">FlowTemp</h1>
         {/* ★ 못 읽은 것을 '도는 것이 없다' 로 보이게 하지 않습니다 */}
         <p role="alert" className="mt-4 rounded-xl border border-[#E9B4AE] bg-[#FDECEA] p-5 text-[13.5px] font-semibold text-[#A32F2F]">
@@ -227,15 +230,18 @@ export default async function DesignFlowTempPage() {
   const credits = server?.status.credits;
   const tone = creditsTone(credits);
   const tally = clinicTally(rows);
+  const tick = tickSeconds(rows);
 
   return (
     <div className="mx-auto max-w-[900px] pb-10">
-      <TickRefresh everySec={30} />
+      {/* ★ key — 간격이 바뀌면 시계를 새로 겁니다 */}
+      <TickRefresh key={tick} everySec={tick} />
+      <FlowTempTabs />
       <div className="mb-5">
         <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#1A2130]">FlowTemp</h1>
         <p className="mt-1 text-[13px] text-[#7C8595]">
           {trouble.length === 0 ? '멈춘 건이 없습니다.' : `멈춘 건 ${trouble.length}건을 봐 주세요.`} 최근 {FLOW_BOARD_DAYS}일 ·
-          30초마다 새로 읽습니다
+          {tick < 60 ? `${tick}초` : `${tick / 60}분`}마다 새로 읽습니다
         </p>
       </div>
 
@@ -276,7 +282,15 @@ export default async function DesignFlowTempPage() {
 
         {clinicPcs.length ? (
           <section>
-            <h2 className="mb-2 text-[12.5px] font-bold text-[#5B6577]">치과 PC 와 프린터 {clinicPcs.length}</h2>
+            <h2 className="mb-2 flex items-center gap-2 text-[12.5px] font-bold text-[#5B6577]">
+              치과 PC 와 프린터 {clinicPcs.length}
+              <Link
+                href="/design/devices"
+                className="font-semibold text-[#1279E8] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1279E8]"
+              >
+                기기 탭에서 자세히
+              </Link>
+            </h2>
             <ul className="grid gap-2 sm:grid-cols-2">
               {clinicPcs.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-[#E8EBF0] bg-white px-4 py-2.5">

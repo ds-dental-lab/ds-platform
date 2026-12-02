@@ -159,6 +159,23 @@ describe('★ 감춘 메뉴에는 문이 달려 있어야 합니다', () => {
   });
 });
 
+describe('FlowTemp 메뉴 — 기기 상태는 그 안의 탭 (사용자 2026-12-02)', () => {
+  it('왼쪽 메뉴에 기기 상태 줄이 따로 없습니다', () => {
+    expect(NAV.design_center.map((i) => i.label)).not.toContain('기기 상태');
+    expect(NAV.design_center.map((i) => i.label)).toContain('FlowTemp');
+  });
+
+  it('★ 기기 주소는 FlowTemp 메뉴에 묶여 있고, 문 검사 목록에도 그대로 있습니다', () => {
+    const item = NAV.design_center.find((i) => i.label === 'FlowTemp');
+    expect(item?.also).toEqual(['/design/devices']);
+    expect(hiddenHrefs('design_center')).toContain('/design/devices');
+  });
+
+  it('★ 이미 나간 알림이 가리키는 주소가 살아 있습니다', () => {
+    expect(fs.existsSync(path.join(process.cwd(), 'src', 'app', 'design', 'devices', 'page.tsx'))).toBe(true);
+  });
+});
+
 describe('센터 주문목록 메뉴 — 접수 필터가 켜진 채 열림 (사용자 2026-10-20)', () => {
   it('주소에 status=received 가 붙어 있다', () => {
     const item = NAV.design_center.find((i) => i.label === '주문목록');

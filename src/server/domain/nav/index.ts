@@ -56,6 +56,13 @@ export interface NavItem {
    *   영영 빈 화면입니다. 빈 메뉴를 늘 띄우면 메뉴 전체가 덜 읽힙니다.
    */
   needs?: 'scanner';
+  /**
+   * 이 메뉴 안의 **다른 화면 주소** — 탭으로 묶인 화면들 (2026-12-02).
+   *
+   * ★ 그 주소에 있을 때도 이 메뉴가 켜져 보입니다. 안 그러면 탭을 넘긴 순간 왼쪽 메뉴의 불이 꺼집니다.
+   * ★ staffHidden 이면 여기 주소들에도 문(requireManagerSector)이 있어야 합니다 — hiddenHrefs 가 함께 셉니다.
+   */
+  also?: string[];
 }
 
 // 시안 순서 그대로입니다
@@ -109,17 +116,13 @@ export const NAV: Record<Sector, NavItem[]> = {
     { label: '내면값', href: '/design/fit-values', icon: 'fit', staffHidden: true },
     { label: '통계', href: '/design/stats', icon: 'billing', staffHidden: true },
     /*
-      ★ 기기 상태 (사용자 요청 2026-10-16) — 치과 PC·설계 PC 가 잘 도는지.
-        관리자만 — 사용자(디자이너)에게는 '만드는 일만' 보이게 한 결정을 따릅니다.
-        꺼짐 알림은 센터 전체에 가므로 디자이너도 알림으로는 압니다.
-    */
-    /*
       ★ FlowTemp (사용자 요청 2026-12-02) — 임시치아가 지금 어떻게 돌고 있는지 한 화면에.
         남은 내보내기 횟수·멈춘 건·도는 건·치과별 건수. 관리자만 봅니다.
-        '기기 상태' 와 따로 둡니다 — 거기는 exocad 쪽 PC 까지 있는 장비 화면입니다.
+      ★ '기기 상태'(2026-10-16 — 치과 PC·설계 PC 가 잘 도는지)는 이 안의 탭이 됐습니다
+        (같은 날, 사용자 "성질이 비슷하네 — 합치자"). 메뉴 줄은 뺐고 **주소(/design/devices)는 그대로**
+        입니다 — 이미 나간 알림이 그 주소를 가리킵니다. 탭은 components/flowtemp/FlowTempTabs.
     */
-    { label: 'FlowTemp', href: '/design/flowtemp', icon: 'list', staffHidden: true },
-    { label: '기기 상태', href: '/design/devices', icon: 'list', staffHidden: true },
+    { label: 'FlowTemp', href: '/design/flowtemp', icon: 'list', staffHidden: true, also: ['/design/devices'] },
     { label: '게시판', href: '/design/notices', icon: 'board' },
   ],
   lab: [
@@ -158,7 +161,8 @@ export function visibleNav(
 
 /** 사용자에게 감춘 주소들 — 화면에 문이 달렸는지 테스트가 이걸로 봅니다 */
 export function hiddenHrefs(sector: Sector): string[] {
+  // ★ 탭으로 묶인 주소(also)도 함께 — 메뉴 줄이 없어져도 문은 있어야 합니다 (2026-12-02)
   return NAV[sector]
     .filter((item) => item.staffHidden && item.href)
-    .map((item) => item.href as string);
+    .flatMap((item) => [item.href as string, ...(item.also ?? [])]);
 }
