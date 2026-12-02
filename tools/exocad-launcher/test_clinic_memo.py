@@ -97,5 +97,28 @@ class WriteMemo(unittest.TestCase):
         self.assertFalse(clinic_memo.memo_path().exists())
 
 
+class FoldKey(unittest.TestCase):
+    """Q 로 접고 펴기 (사용자 2026-12-02)"""
+
+    def test_fires_once_on_press_in_exocad(self):
+        self.assertTrue(clinic_memo.fold_pressed(False, True, False, "DentalCADApp.exe"))
+        self.assertTrue(clinic_memo.fold_pressed(False, True, False, "dentaldb.exe"))
+
+    def test_holding_does_not_repeat(self):
+        # 누르고 있는 동안 접혔다 펴졌다 하지 않습니다
+        self.assertFalse(clinic_memo.fold_pressed(True, True, False, "DentalCADApp.exe"))
+
+    def test_not_while_typing_elsewhere(self):
+        # ★ 브라우저·메모장에서 q 를 칠 때는 듣지 않습니다
+        self.assertFalse(clinic_memo.fold_pressed(False, True, False, "chrome.exe"))
+        self.assertFalse(clinic_memo.fold_pressed(False, True, False, ""))
+
+    def test_not_with_ctrl_alt_win(self):
+        self.assertFalse(clinic_memo.fold_pressed(False, True, True, "DentalCADApp.exe"))
+
+    def test_release_does_nothing(self):
+        self.assertFalse(clinic_memo.fold_pressed(True, False, False, "DentalCADApp.exe"))
+
+
 if __name__ == "__main__":
     unittest.main()

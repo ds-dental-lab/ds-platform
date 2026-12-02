@@ -14,6 +14,7 @@ r"""exocad 옆에 늘 떠 있는 **치과 메모 창** (2026-12-02).
     - 이미 떠 있으면 새로 안 띄웁니다 — 떠 있는 창이 파일이 바뀐 것을 보고 내용을 바꿉니다.
     - exocad(목록·CAD)를 다 닫으면 이 창도 닫힙니다. ✕ 로 먼저 닫아도 됩니다.
 ★ 끌어서 옮긴 자리를 기억합니다. 접으면 치과 이름 한 줄만 남습니다.
+★ **Q 를 누르면 접고 폅니다** (사용자 2026-12-02). exocad 가 앞에 있을 때만 듣습니다.
 ★ 덴플로우에서 버튼으로 보낸 주문의 메모만 압니다. exocad 안에서 다른 케이스로 넘어가도 창은 따라가지
   않습니다 — 그래서 창 머리에 **환자와 주문번호**를 늘 적어 둡니다(지금 보는 케이스와 다르면 눈에 띄게).
 """
@@ -37,6 +38,14 @@ WATCH_MS = 1500
 EXOCAD_MS = 20_000
 #: exocad 프로그램 이름 — 목록(DentalDB)과 CAD 둘 중 하나라도 켜져 있으면 작업 중입니다
 EXOCAD_EXES = ("DentalCADApp.exe", "DentalDB.exe")
+
+#: 접고 펴는 글쇠 — Q (사용자 2026-12-02 "q 로 하자")
+FOLD_KEY = 0x51
+FOLD_KEY_NAME = "Q"
+#: 글쇠를 살피는 간격(ms)
+KEY_MS = 40
+#: 같이 눌려 있으면 듣지 않는 글쇠 — Ctrl · Alt · 윈도우 (Ctrl+Q 같은 다른 단축키와 안 섞이게)
+MODIFIER_KEYS = (0x11, 0x12, 0x5B, 0x5C)
 
 WIDTH = 300
 INK = "#14263A"
@@ -125,6 +134,51 @@ def clamp_place(x: int, y: int, w: int, h: int, sw: int, sh: int) -> tuple[int, 
     return max(0, min(x, max(0, sw - w))), max(0, min(y, max(0, sh - 40)))
 
 
+# ---------------------------------------------------------------- 접고 펴는 글쇠
+
+def fold_pressed(was_down: bool, is_down: bool, modifier_down: bool, front_exe: str) -> bool:
+    """
+    지금 접고 펴야 하는가.
+
+    ★ **눌린 순간에만** 한 번 — 누르고 있는 동안 계속 접혔다 펴졌다 하지 않게.
+    ★ **exocad 가 앞에 있을 때만** 듣습니다. 브라우저나 메모장에서 q 를 칠 때마다 창이 접히면 안 됩니다.
+    ★ Ctrl·Alt·윈도우 글쇠와 같이 눌렸으면 다른 단축키라 듣지 않습니다.
+    """
+    if not is_down or was_down or modifier_down:
+        return False
+    return front_exe.lower() in {e.lower() for e in EXOCAD_EXES}
+
+
+def _key_down(vk: int) -> bool:
+    import ctypes  # noqa: PLC0415
+
+    return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+def _front_exe() -> str:
+    """지금 맨 앞에 있는 창의 프로그램 이름 — 못 알아내면 빈 글"""
+    import ctypes  # noqa: PLC0415
+    from ctypes import wintypes  # noqa: PLC0415
+
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return ""
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        size = wintypes.DWORD(len(buf))
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+            return ""
+        return Path(buf.value).name
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 # ---------------------------------------------------------------- 런처가 부르는 것
 
 def write_memo(data: dict) -> bool:
@@ -185,11 +239,13 @@ class MemoWindow:
         self.seen_exocad = False
         self.auto_close = auto_close
         self._drag: tuple[int, int] | None = None
+        self._key_was_down = False
         self.body = None
         self._build()
         self._load()
         self._place()
         self.root.after(WATCH_MS, self._watch)
+        self.root.after(KEY_MS, self._watch_key)
         if auto_close:
             self.root.after(EXOCAD_MS, self._check_exocad)
 
@@ -206,7 +262,7 @@ class MemoWindow:
         self.sub = tk.Label(self.head, text="", font=(FONT, 9), bg=NAVY, fg="#B9C6D4", anchor="w",
                             wraplength=WIDTH - 24, justify="left")
         self.sub.grid(row=1, column=0, columnspan=3, sticky="we", padx=12, pady=(0, 8))
-        self.fold_btn = tk.Label(self.head, text="접기", font=(FONT, 9), bg=NAVY, fg="#B9C6D4", cursor="hand2")
+        self.fold_btn = tk.Label(self.head, text=f"접기 {FOLD_KEY_NAME}", font=(FONT, 9), bg=NAVY, fg="#B9C6D4", cursor="hand2")
         self.fold_btn.grid(row=0, column=1, padx=4, pady=(8, 0))
         close = tk.Label(self.head, text="✕", font=(FONT, 10, "bold"), bg=NAVY, fg="#B9C6D4", cursor="hand2")
         close.grid(row=0, column=2, padx=(4, 10), pady=(8, 0))
@@ -311,13 +367,32 @@ class MemoWindow:
                 self.body.pack_forget()
             else:
                 self.body.pack(fill="x")
-        self.fold_btn.config(text="펴기" if self.folded else "접기")
+        self.fold_btn.config(text=f"{'펴기' if self.folded else '접기'} {FOLD_KEY_NAME}")
         self.root.update_idletasks()
         self.root.geometry(f"{WIDTH}x{self.root.winfo_reqheight()}")
         if save:
             self._save_place()
 
     # -- 지켜보기
+    def _watch_key(self) -> None:
+        """
+        Q 가 눌렸는지 살핍니다.
+
+        ★★ 글쇠를 **가로채지 않고 보기만** 합니다. 가로채면(전역 단축키로 등록하면) exocad 에서 파일 이름에
+          q 를 칠 수 없게 됩니다. 그래서 Q 는 exocad 에도 그대로 갑니다 — exocad 에서 글자를 치다 q 가
+          들어가면 창이 한 번 접히거나 펴질 수 있습니다(한 번 더 누르면 돌아옵니다).
+        """
+        try:
+            down = _key_down(FOLD_KEY)
+            if down and not self._key_was_down:
+                mods = any(_key_down(k) for k in MODIFIER_KEYS)
+                if fold_pressed(self._key_was_down, down, mods, _front_exe()):
+                    self._toggle()
+            self._key_was_down = down
+        except Exception:  # noqa: BLE001 — 글쇠 살피기가 창을 죽이면 안 됩니다
+            pass
+        self.root.after(KEY_MS, self._watch_key)
+
     def _watch(self) -> None:
         path = memo_path()
         try:
