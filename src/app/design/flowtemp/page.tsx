@@ -177,6 +177,13 @@ function JobRow({ r, now }: { r: FlowView; now: number }) {
           </span>
         ))}
       </p>
+
+      {/* ★ 카드에서도 바로 — 설계 파일은 있으면 늘, 지우기는 끝난 것·닫힌 것에만 (2026-12-02) */}
+      {r.designFileId || canHideFlow(r) ? (
+        <div className="mt-2 flex justify-end">
+          <FlowRowActions orderId={r.orderId} orderNo={r.orderNo} designFileId={r.designFileId} canHide={canHideFlow(r)} />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -208,7 +215,7 @@ export default async function DesignFlowTempPage({
 
   if (!board.ok) {
     return (
-      <div className="mx-auto max-w-[900px] pb-10">
+      <div className="mx-auto max-w-[1120px] pb-10">
         <FlowTempTabs />
         <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[#1A2130]">FlowTemp</h1>
         {/* ★ 못 읽은 것을 '도는 것이 없다' 로 보이게 하지 않습니다 */}
@@ -243,7 +250,7 @@ export default async function DesignFlowTempPage({
   const tick = tickSeconds(rows);
 
   return (
-    <div className="mx-auto max-w-[900px] pb-10">
+    <div className="mx-auto max-w-[1120px] pb-10">
       {/* ★ key — 간격이 바뀌면 시계를 새로 겁니다 */}
       <TickRefresh key={tick} everySec={tick} />
       <FlowTempTabs />
@@ -399,8 +406,12 @@ export default async function DesignFlowTempPage({
                     <th className="px-3 py-2 font-semibold">결과</th>
                     <th className="px-3 py-2 text-right font-semibold">걸린 시간</th>
                     <th className="px-3 py-2 font-semibold">주문번호</th>
-                    <th className="px-4 py-2 text-right font-semibold">
-                      <span className="sr-only">설계 파일 · 지우기</span>
+                    {/*
+                      ★ 단추 칸은 오른쪽에 붙여 둡니다 (2026-12-02 — "단추 어디 갔어").
+                        표가 화면보다 넓으면 옆으로 밀려 마지막 칸이 안 보였습니다. 옆으로 밀어도 이 칸은 남습니다.
+                    */}
+                    <th className="sticky right-0 bg-white px-4 py-2 text-right font-semibold shadow-[-8px_0_8px_-8px_rgba(26,33,48,.12)]">
+                      설계 파일 · 지우기
                     </th>
                   </tr>
                 </thead>
@@ -450,7 +461,7 @@ export default async function DesignFlowTempPage({
                             {r.orderNo}
                           </Link>
                         </td>
-                        <td className="px-4 py-1.5">
+                        <td className="sticky right-0 bg-white px-4 py-1.5 shadow-[-8px_0_8px_-8px_rgba(26,33,48,.12)]">
                           <FlowRowActions
                             orderId={r.orderId}
                             orderNo={r.orderNo}
