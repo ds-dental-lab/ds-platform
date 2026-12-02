@@ -41,6 +41,23 @@ interface Row {
   attempts: number;
 }
 
+/** 집은 채로 멈춘 줄을 실패로 내리는 한도 */
+const STUCK_MS = 10 * 60 * 1000;
+
+/**
+ * 집힌 채(sent_at 이 찍힌 pending) 10분 넘게 남은 줄을 실패로 내립니다.
+ * ★ 다시 보내지 않습니다 — 보냈는지 알 수 없는 줄을 또 보내면 두 번 갑니다.
+ */
+async function sweepStuck(admin: ReturnType<typeof createAdminClient>): Promise<void> {
+  const { error } = await admin
+    .from('alimtalk_queue')
+    .update({ status: 'failed', error: '보내는 중에 멈췄습니다 — 보냈는지 알 수 없어 다시 보내지 않았습니다' })
+    .eq('status', 'pending')
+    .not('sent_at', 'is', null)
+    .lt('sent_at', new Date(Date.now() - STUCK_MS).toISOString());
+  if (error) console.error('[alimtalk] 멈춘 줄을 정리하지 못했습니다', error.message);
+}
+
 export async function runAlimtalkQueue(): Promise<AlimtalkRun> {
   const result: AlimtalkRun = { configured: aligoConfigured(), sent: 0, failed: 0, skipped: 0, retry: 0, raced: 0 };
   if (!result.configured) return result;
@@ -50,8 +67,12 @@ export async function runAlimtalkQueue(): Promise<AlimtalkRun> {
     .from('alimtalk_queue')
     .select('id, event, phone, title, vars, attempts')
     .eq('status', 'pending')
+    // ★ 다른 실행이 집어 간 줄(sent_at 이 찍힌 pending)은 읽지도 않습니다 (2026-12-02)
+    .is('sent_at', null)
     .order('created_at')
     .limit(BATCH);
+
+  await sweepStuck(admin);
 
   for (const row of (data ?? []) as Row[]) {
     const rendered = renderTemplate(row.event, row.vars);
@@ -62,21 +83,24 @@ export async function runAlimtalkQueue(): Promise<AlimtalkRun> {
     }
 
     /*
-      ★★ 보내기 전에 **이 줄을 먼저 집습니다** (2026-12-01).
-        한 통이 카톡과 문자로 둘 다 왔습니다 — 알리고에 같은 글이 두 번 들어가, 뒤의 것이
-        '메시지본문 중복 차단' 으로 실패하고 대체 문자가 나갔습니다. 대기열에는 한 줄,
-        시도 1번뿐이었습니다. 이 작업이 겹쳐 불리면(부르는 쪽이 끊긴 연결에 다시 보낼 때)
-        두 실행이 같은 pending 줄을 읽고 **둘 다** 보냅니다 — 읽기와 보내기 사이에 잠금이 없었습니다.
-      ★ attempts 를 '읽은 값 그대로일 때만' 올립니다. 둘이 겹쳐도 한 쪽만 1줄을 고치고,
-        진 쪽은 0줄이라 안 보냅니다. 진 횟수는 raced 로 답에 실려 겹침이 실제로 있었는지 보입니다.
+      ★★ 보내기 전에 **이 줄을 먼저 집습니다.**
+        이 작업은 한 번의 시계에 **두 번 불리는 일이 있습니다** — 2026-12-02 주문 접수 한 통이 두 번
+        울렸고, 대기열에는 한 줄인데 attempts 가 2 였습니다(두 실행이 각각 한 번씩 보냈다는 증거).
+      ★ 첫 잠금(2026-12-01)은 틀렸습니다. attempts 를 '읽은 값 그대로일 때만' 올리게 했는데, 둘째 실행이
+        **첫째가 집은 뒤에** 줄을 읽으면 그 값이 곧 '읽은 값' 이라 또 통과했습니다. 첫째가 '보냄' 으로
+        고치기 전까지의 1~2초가 그대로 열려 있었습니다.
+      ★ 이제는 **sent_at 이 비어 있을 때만** 지금 시각을 찍으며 집습니다. 한 번 찍힌 줄은 누가 언제
+        읽든 다시 못 집습니다. 못 보냈으면(다시 해 볼 실패) sent_at 을 비워 다음 차례에 다시 집히게 합니다.
+      ★ 집은 채로 실행이 죽으면 sent_at 이 찍힌 pending 으로 남습니다 — 보냈는지 알 수 없으므로
+        **다시 보내지 않고** 10분 뒤 실패로 내립니다(아래 sweepStuck). 두 번 가는 것보다 낫습니다.
     */
     const attempts = row.attempts + 1;
     const { data: claimed, error: claimError } = await admin
       .from('alimtalk_queue')
-      .update({ attempts })
+      .update({ attempts, sent_at: new Date().toISOString() })
       .eq('id', row.id)
       .eq('status', 'pending')
-      .eq('attempts', row.attempts)
+      .is('sent_at', null)
       .select('id');
     if (claimError) {
       console.error('[alimtalk] 줄을 집지 못해 이번에는 안 보냅니다', row.id, claimError.message);
@@ -108,7 +132,8 @@ export async function runAlimtalkQueue(): Promise<AlimtalkRun> {
     const giveUp = sent.permanent || attempts >= MAX_ATTEMPTS;
     await admin
       .from('alimtalk_queue')
-      .update({ status: giveUp ? 'failed' : 'pending', template_code: rendered.code, attempts, error: sent.reason })
+      // ★ 다시 해 볼 실패면 집은 표시(sent_at)를 풀어 다음 차례에 다시 집히게 합니다
+      .update({ status: giveUp ? 'failed' : 'pending', sent_at: null, template_code: rendered.code, attempts, error: sent.reason })
       .eq('id', row.id);
     if (giveUp) result.failed += 1;
     else result.retry += 1;
