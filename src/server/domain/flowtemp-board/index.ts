@@ -177,6 +177,51 @@ export function clinicTally(rows: FlowView[]): ClinicTally[] {
   return [...by.values()].sort((a, b) => b.total - a.total || a.clinicName.localeCompare(b.clinicName, 'ko'));
 }
 
+/** 목록에서 고르는 것 — 전체 / 다 나옴 / 도는 중(멈춘 것 포함) / 포기·취소 */
+export type FlowShow = 'all' | 'done' | 'open' | 'closed';
+
+export const FLOW_SHOWS: readonly { key: FlowShow; label: string }[] = [
+  { key: 'all', label: '전체' },
+  { key: 'done', label: '다 나옴' },
+  { key: 'open', label: '도는 중' },
+  { key: 'closed', label: '포기·취소' },
+];
+
+/** 주소의 ?show= 값. 모르는 값이면 전체 */
+export function parseShow(raw: string | string[] | undefined): FlowShow {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  return v === 'done' || v === 'open' || v === 'closed' ? v : 'all';
+}
+
+/**
+ * 임시치아 목록 (사용자 요청 2026-12-02 — "FlowTemp 목록에 임시치아 목록들 볼 수 있게").
+ *
+ * ★ 주문한 때가 **새것부터** 한 줄씩입니다. 위쪽 묶음(멈춘 것·도는 것)은 "지금 손쓸 것" 이고,
+ *   이 목록은 "무엇이 들어왔고 어떻게 끝났나" 를 처음부터 끝까지 훑는 자리입니다.
+ */
+export function flowList(rows: FlowView[], show: FlowShow): FlowView[] {
+  const picked = rows.filter((r) =>
+    show === 'all'
+      ? true
+      : show === 'done'
+        ? r.bucket === 'finished'
+        : show === 'closed'
+          ? r.bucket === 'closed'
+          : r.bucket === 'running' || r.bucket === 'trouble',
+  );
+  return [...picked].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+/** 목록의 '결과' 칸 — 닫힌 건은 왜 닫혔는지, 나머지는 책갈피와 같은 상태 글 */
+export function flowResult(r: FlowView): string {
+  if (r.bucket === 'closed') {
+    if (r.orderStatus === 'cancelled') return '주문 취소';
+    if (r.dismissedAt) return '치과가 그만둠';
+    return '평소대로 진행';
+  }
+  return r.board.status;
+}
+
 /** 도는 것·멈춘 것이 있을 때 다시 읽는 간격(초) */
 export const TICK_BUSY_SEC = 30;
 /** 아무것도 없을 때 */

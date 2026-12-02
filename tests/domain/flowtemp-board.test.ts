@@ -4,6 +4,9 @@ import {
   clinicTally,
   creditsTone,
   flowBucket,
+  flowList,
+  flowResult,
+  parseShow,
   flowHand,
   flowSpans,
   flowView,
@@ -183,5 +186,37 @@ describe('다시 읽는 간격 — 도는 것이 없으면 늦춥니다', () => 
   it('★ 끝난 것·닫힌 것뿐이거나 비어 있으면 2분', () => {
     expect(tickSeconds([{ bucket: 'finished' }, { bucket: 'closed' }])).toBe(120);
     expect(tickSeconds([])).toBe(120);
+  });
+});
+
+describe('임시치아 목록 — 골라 보기 (사용자 2026-12-02)', () => {
+  const rows = [
+    flowView(row({ orderId: 'old', createdAt: '2026-11-30T10:00:00+09:00' }, { step: 'done', finishedAt: '2026-11-30T10:09:00+09:00' }), NOW),
+    flowView(row({ orderId: 'run', createdAt: '2026-12-02T15:50:00+09:00' }, { designStage: 'generating' }), NOW),
+    flowView(row({ orderId: 'stop', createdAt: '2026-12-02T15:40:00+09:00' }, { designStage: 'stalled' }), NOW),
+    flowView(row({ orderId: 'gone', createdAt: '2026-12-01T16:24:00+09:00', orderStatus: 'cancelled' }, { designStage: 'ended' }), NOW),
+  ];
+
+  it('전체는 주문한 때가 새것부터', () => {
+    expect(flowList(rows, 'all').map((r) => r.orderId)).toEqual(['run', 'stop', 'gone', 'old']);
+  });
+
+  it('다 나옴 · 도는 중(멈춘 것 포함) · 포기·취소', () => {
+    expect(flowList(rows, 'done').map((r) => r.orderId)).toEqual(['old']);
+    expect(flowList(rows, 'open').map((r) => r.orderId)).toEqual(['run', 'stop']);
+    expect(flowList(rows, 'closed').map((r) => r.orderId)).toEqual(['gone']);
+  });
+
+  it('주소의 값이 이상하면 전체로', () => {
+    expect(parseShow(undefined)).toBe('all');
+    expect(parseShow('nope')).toBe('all');
+    expect(parseShow(['closed', 'done'])).toBe('closed');
+  });
+
+  it('★ 닫힌 건은 왜 닫혔는지를 말합니다', () => {
+    expect(flowResult(rows[3])).toBe('주문 취소');
+    expect(flowResult(flowView(row({ dismissedAt: '2026-12-02T15:50:00+09:00' }, { step: 'failed' }), NOW))).toBe('치과가 그만둠');
+    expect(flowResult(flowView(row({}, { designStage: 'ended' }), NOW))).toBe('평소대로 진행');
+    expect(flowResult(rows[0])).toBe('출력 완료');
   });
 });

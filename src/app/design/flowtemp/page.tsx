@@ -19,6 +19,10 @@ import {
   clinicTally,
   creditsTone,
   elapsedMinutes,
+  FLOW_SHOWS,
+  flowList,
+  flowResult,
+  parseShow,
   flowView,
   minutesLabel,
   sortFlow,
@@ -191,7 +195,12 @@ function Section({ title, ink, rows, now }: { title: string; ink: string; rows: 
   );
 }
 
-export default async function DesignFlowTempPage() {
+export default async function DesignFlowTempPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ show?: string | string[] }>;
+}) {
+  const show = parseShow((await searchParams).show);
   const session = await requireManagerSector('design_center');
   const [board, devices] = await Promise.all([flowBoard(session.orgId as string), listDevices()]);
 
@@ -213,11 +222,10 @@ export default async function DesignFlowTempPage() {
   const trouble = rows.filter((r) => r.bucket === 'trouble');
   const running = rows.filter((r) => r.bucket === 'running');
   const finished = rows.filter((r) => r.bucket === 'finished');
-  const closed = rows.filter((r) => r.bucket === 'closed');
 
   const dayStart = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date(now)) + 'T00:00:00+09:00').getTime();
   const finishedToday = finished.filter((r) => new Date(r.job.finishedAt ?? r.createdAt).getTime() >= dayStart);
-  const finishedBefore = finished.filter((r) => !finishedToday.includes(r));
+  const list = flowList(rows, show);
 
   const withRole = devices.map((d) => {
     const role = deviceRole(d);
@@ -342,31 +350,109 @@ export default async function DesignFlowTempPage() {
           </section>
         ) : null}
 
-        {finishedBefore.length ? (
-          <details>
-            <summary className="cursor-pointer text-[12.5px] font-bold text-[#5B6577]">
-              지난 것 — 다 나온 것 {finishedBefore.length}
-            </summary>
-            <ul className="mt-2 space-y-2">
-              {finishedBefore.map((r) => (
-                <JobRow key={r.orderId} r={r} now={now} />
-              ))}
-            </ul>
-          </details>
-        ) : null}
+        {/*
+          ★ 임시치아 목록 (사용자 요청 2026-12-02). 전에는 지난 건이 접힌 칸 둘에 나뉘어 있어
+            "그동안 무엇이 들어왔나" 를 한 번에 볼 수 없었습니다. 표 하나로 펴고, 위에서 골라 봅니다.
+          ★ 고른 것은 주소(?show=)에 남습니다 — 30초마다 새로 읽어도 고른 것이 풀리지 않습니다.
+        */}
+        <section id="list">
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="text-[12.5px] font-bold text-[#5B6577]">
+              임시치아 목록 · 최근 {FLOW_BOARD_DAYS}일 {list.length}건
+            </h2>
+            <nav className="flex gap-1" aria-label="목록에서 고르기">
+              {FLOW_SHOWS.map((f) => {
+                const on = f.key === show;
+                return (
+                  <Link
+                    key={f.key}
+                    href={f.key === 'all' ? '/design/flowtemp#list' : `/design/flowtemp?show=${f.key}#list`}
+                    scroll={false}
+                    aria-current={on ? 'true' : undefined}
+                    className={
+                      'h-8 rounded-md px-3 text-[12.5px] font-semibold leading-8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1279E8] ' +
+                      (on ? 'bg-[#1A2130] text-white' : 'bg-[#F2F4F7] text-[#4A5567] hover:bg-[#E8EBF0]')
+                    }
+                  >
+                    {f.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
 
-        {closed.length ? (
-          <details>
-            <summary className="cursor-pointer text-[12.5px] font-bold text-[#5B6577]">
-              지난 것 — 포기·취소·그만둠 {closed.length}
-            </summary>
-            <ul className="mt-2 space-y-2">
-              {closed.map((r) => (
-                <JobRow key={r.orderId} r={r} now={now} />
-              ))}
-            </ul>
-          </details>
-        ) : null}
+          {list.length === 0 ? (
+            <p className="rounded-xl border border-[#E8EBF0] bg-white p-6 text-center text-[13.5px] text-[#98A2B3]">
+              여기에 해당하는 임시치아가 없습니다.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#E8EBF0] bg-white">
+              <table className="w-full min-w-[720px] border-collapse text-[13px]">
+                <thead>
+                  <tr className="text-left text-[12px] text-[#7C8595]">
+                    <th className="px-4 py-2 font-semibold">주문한 때</th>
+                    <th className="px-3 py-2 font-semibold">치과</th>
+                    <th className="px-3 py-2 font-semibold">환자</th>
+                    <th className="px-3 py-2 font-semibold">치식</th>
+                    <th className="px-3 py-2 font-semibold">결과</th>
+                    <th className="px-3 py-2 text-right font-semibold">걸린 시간</th>
+                    <th className="px-4 py-2 font-semibold">주문번호</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((r) => {
+                    const chip = CHIP[r.board.tone];
+                    const took =
+                      r.bucket === 'finished'
+                        ? r.spans.total !== null
+                          ? minutesLabel(r.spans.total)
+                          : r.spans.print !== null
+                            ? `출력 ${minutesLabel(r.spans.print)}`
+                            : '—'
+                        : r.bucket === 'closed'
+                          ? '—'
+                          : `${minutesLabel(elapsedMinutes(r, now))}째`;
+                    const marks: string[] = [];
+                    if (r.reprints > 0) marks.push(`다시 뽑기 ${r.reprints}`);
+                    if (r.pauses > 0) marks.push(`멈춤 ${r.pauses}`);
+                    return (
+                      <tr key={r.orderId} className="border-t border-[#EEF1F5] align-top">
+                        <td className="whitespace-nowrap px-4 py-2 tabular-nums text-[#4A5567]">{clock(r.createdAt)}</td>
+                        <td className="px-3 py-2 font-semibold text-[#1A2130]">{r.clinicName}</td>
+                        <td className="px-3 py-2 text-[#4A5567]">{r.patientLabel}</td>
+                        <td className="px-3 py-2 tabular-nums text-[#4A5567]">{r.teeth.length ? r.teeth.join(', ') : '—'}</td>
+                        <td className="px-3 py-2">
+                          <span
+                            className="inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold"
+                            style={{ background: chip.bg, color: chip.ink }}
+                          >
+                            {flowResult(r)}
+                          </span>
+                          {marks.length ? (
+                            <span className="ml-1.5 whitespace-nowrap text-[12px] font-semibold text-[#8A5A12]">{marks.join(' · ')}</span>
+                          ) : null}
+                          {/* 포기한 건은 왜 포기했는지 — 일꾼이 남긴 말 그대로 */}
+                          {r.bucket === 'closed' && r.job.designNote ? (
+                            <span className="mt-0.5 block break-keep text-[12px] text-[#7C8595]">{r.job.designNote}</span>
+                          ) : null}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-[#4A5567]">{took}</td>
+                        <td className="whitespace-nowrap px-4 py-2">
+                          <Link
+                            href={`/design/orders/${r.orderId}`}
+                            className="font-semibold tabular-nums text-[#1279E8] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1279E8]"
+                          >
+                            {r.orderNo}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
