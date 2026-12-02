@@ -18,6 +18,9 @@ import { after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { verifyExocadToken } from '@/server/exocad/token';
 import { buildExocadPayload, isExocadScanFile } from '@/server/domain/exocad';
+import { fitMemo, hasFitMemo } from '@/server/domain/fit-value';
+import { fitForLauncher } from '@/server/repositories/fit-value';
+import { todayInKst } from '@/server/domain/week';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +37,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
   const { data: row, error } = await admin
     .from('orders')
     .select(
-      'id, order_no, created_at, patient_label, patient:patients(name), ' +
+      'id, order_no, created_at, patient_label, notes, clinic_org_id, patient:patients(name), ' +
+        'clinic:organizations!orders_clinic_org_id_fkey(name), ' +
         'order_items(id, tooth_number, type_code, is_pontic), ' +
         'order_bridges(id, order_bridge_members(order_item_id)), ' +
         'order_files(id, kind, file_name, file_size, storage_path, upload_status, deleted_at)',
@@ -51,6 +55,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     order_no: string;
     created_at: string;
     patient_label: string;
+    notes: string | null;
+    clinic_org_id: string;
+    clinic: { name: string } | null;
     patient: { name: string } | null;
     order_items: { id: string; tooth_number: number; type_code: string; is_pontic: boolean }[];
     order_bridges: { id: string; order_bridge_members: { order_item_id: string }[] }[];
@@ -107,6 +114,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     files: signed.filter((f): f is NonNullable<typeof f> => f !== null),
   });
 
+  /*
+    ★ exocad 옆에 띄울 그 치과의 메모 (2026-12-02 — domain/fit-value 의 fitMemo).
+      못 읽어도 주문을 보내는 일은 그대로 갑니다 — 메모 때문에 exocad 가 안 열리면 안 됩니다.
+      다만 못 읽은 것을 '적어 둔 것이 없다' 로 보이지 않게, 그때는 memoError 를 싣습니다.
+  */
+  const fit = await fitForLauncher(admin, order.clinic_org_id);
+  const memo = fit.ok
+    ? fitMemo({
+        clinicName: order.clinic?.name ?? '',
+        values: fit.values,
+        orderNote: order.notes,
+        lastChangedAt: fit.lastChangedAt,
+        today: todayInKst(),
+      })
+    : null;
+
   after(async () => {
     await admin
       .from('exocad_exports')
@@ -115,5 +138,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
       .is('fetched_at', null);
   });
 
-  return Response.json({ ...payload, unknownTypes }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json(
+    { ...payload, unknownTypes, memo: memo && hasFitMemo(memo) ? memo : null, memoError: !fit.ok },
+    { headers: { 'cache-control': 'no-store' } },
+  );
 }

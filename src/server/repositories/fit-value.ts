@@ -153,3 +153,33 @@ export async function getFitCard(clinicOrgId: string): Promise<FitCard> {
     lastChangedAt: (lastChange.data as { created_at: string } | null)?.created_at ?? null,
   };
 }
+
+/**
+ * 런처에 실어 보낼 한 치과의 값 — 관리자 열쇠로 읽습니다 (2026-12-02).
+ *
+ * ★ 런처는 사람의 로그인 없이 **그 주문의 토큰**으로 묻습니다. 부르는 쪽(api/exocad/orders)이
+ *   토큰을 먼저 확인하고, 그 주문의 치과 것만 달라고 합니다.
+ * ★ 못 읽으면 null 이 아니라 **failed** 를 돌려줍니다 — "적어 둔 것이 없다" 와 "못 읽었다" 를 가릅니다.
+ */
+export async function fitForLauncher(
+  admin: { from: (table: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
+  clinicOrgId: string,
+): Promise<{ ok: true; values: FitValues | null; lastChangedAt: string | null } | { ok: false }> {
+  const [fit, lastChange] = await Promise.all([
+    admin.from('clinic_fit_values').select(FIT_COLUMNS).eq('clinic_org_id', clinicOrgId).maybeSingle(),
+    admin
+      .from('fit_value_changes')
+      .select('created_at')
+      .eq('clinic_org_id', clinicOrgId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (fit.error || lastChange.error) return { ok: false };
+  const raw = fit.data as RawFitRow | null;
+  return {
+    ok: true,
+    values: raw ? toValues(raw) : null,
+    lastChangedAt: (lastChange.data as { created_at: string } | null)?.created_at ?? null,
+  };
+}

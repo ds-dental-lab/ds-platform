@@ -624,6 +624,16 @@ class Job:
         self.order_no = data.get("orderNo", self.order_no)
         self.win.set_case(patient, self.order_no)
         self.mark("주문정보")
+        # ★ 그 치과의 메모를 화면 한쪽에 띄웁니다 (2026-12-02 — clinic_memo.py).
+        #   exocad 로 작업하는 동안 내면값·메모를 보려고 덴플로우 창을 따로 열지 않아도 되게.
+        # ★ 메모 때문에 주문 보내기가 멈추면 안 됩니다 — 어떤 문제든 기록만 남기고 지나갑니다.
+        try:
+            import clinic_memo  # noqa: PLC0415
+
+            shown = clinic_memo.show_for(data)
+            self.note("치과 메모 창을 띄웠습니다" if shown else "치과 메모 — 적어 둔 것이 없어 창을 안 띄웁니다")
+        except Exception as e:  # noqa: BLE001
+            self.log.warning("치과 메모 창을 못 띄웠습니다: %s", e)
         self.note(f"{data.get('orderNo', '')} · {patient} · 치아 {[t['number'] for t in data['teeth']]}")
         if data.get("unknownTypes"):
             self.note(f"★ exocad 로 못 옮긴 종류: {data['unknownTypes']} — 주문서에서 빠집니다. exocad 에서 손으로 추가하세요")

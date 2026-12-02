@@ -237,3 +237,59 @@ export function isRecentChange(changedAt: string | null, today: string): boolean
 
   return (now - changed) / 86_400_000 < RECENT_DAYS;
 }
+
+// ---------- exocad 옆에 뜨는 메모 창 (2026-12-02) ----------
+
+/**
+ * 디자인 PC 의 메모 창에 실어 보내는 것.
+ *
+ * ★ 왜 — 디자이너는 exocad 로 작업하면서 그 치과의 내면값·메모를 보려고 **다른 창을 열어** 확인했습니다
+ *   (사용자 2026-12-02 — "작업할 때 메모가 고정된 위치에 자동으로 뜬다면 편할 것 같다").
+ *   주문을 exocad 로 보내는 순간 런처가 이 내용을 작은 창으로 띄웁니다.
+ * ★ 새 정보를 만들지 않습니다. 주문 상세의 내면값 카드와 **같은 값**입니다 — 한 군데서 고치면 둘 다 바뀝니다.
+ * ★ 값이 없는 칸은 보내지 않습니다. 작은 창에 '-' 가 일곱 줄 서 있으면 정작 있는 값이 묻힙니다.
+ */
+export interface FitMemo {
+  clinicName: string;
+  /** 적어 둔 수치만 — [{ label: '자연치', value: '0.04' }] */
+  numbers: { label: string; value: string }[];
+  hook: boolean;
+  implantNote: string | null;
+  /** 치과별 자유 메모 */
+  note: string | null;
+  /** 이 주문에 치과가 적은 메모 */
+  orderNote: string | null;
+  /** 내면값이 최근(7일 안)에 바뀌었으면 그 날짜 'YYYY-MM-DD'. 아니면 null */
+  changedOn: string | null;
+}
+
+const clean = (text: string | null | undefined): string | null => {
+  const t = (text ?? '').trim();
+  return t ? t : null;
+};
+
+export function fitMemo(input: {
+  clinicName: string;
+  values: FitValues | null;
+  orderNote: string | null;
+  lastChangedAt: string | null;
+  today: string;
+}): FitMemo {
+  const v = input.values;
+  return {
+    clinicName: input.clinicName,
+    numbers: v
+      ? FIT_NUMBER_FIELDS.filter((f) => v[f.key] !== null).map((f) => ({ label: f.label, value: formatFit(v[f.key]) }))
+      : [],
+    hook: v?.hook ?? false,
+    implantNote: clean(v?.implantNote),
+    note: clean(v?.note),
+    orderNote: clean(input.orderNote),
+    changedOn: isRecentChange(input.lastChangedAt, input.today) ? (input.lastChangedAt as string).slice(0, 10) : null,
+  };
+}
+
+/** 창에 보여 줄 것이 하나라도 있는가 — 없으면 런처가 창을 띄우지 않습니다 */
+export function hasFitMemo(memo: FitMemo): boolean {
+  return memo.numbers.length > 0 || memo.hook || !!memo.implantNote || !!memo.note || !!memo.orderNote;
+}
