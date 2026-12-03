@@ -82,6 +82,19 @@ takeover.configure(SETTINGS_DIR)
 #   (어긋나면 모든 치과에 "새 판이 있습니다" 가 영원히 뜹니다 — 시험이 봅니다).
 AGENT_VERSION = "1.3.25"
 
+
+def renamed_clinic(saved: str | None, told) -> str | None:
+    """서버가 알려 준 치과 이름이 적어 둔 것과 다르면 새 이름. 같거나 못 받았으면 None
+
+    ★ 빈 값·글자가 아닌 값은 무시합니다 — 서버가 이름을 못 알려 준 것이지 이름이 없어진 것이 아닙니다.
+    """
+    if not isinstance(told, str):
+        return None
+    new = told.strip()
+    if not new or new == (saved or "").strip():
+        return None
+    return new
+
 SITE = "https://denflow.kr"
 SUPABASE_URL = "https://dzliwedyqkondvcwnvbh.supabase.co"
 BUCKET = "order-files"
@@ -844,6 +857,12 @@ class App:
         )
         if not got.get("ok", True) and "latest" not in got:
             return None
+        # ★ 치과가 상호를 바꿨으면 창의 이름도 따라 바꿉니다 (2026-12-03 — '치ㅣ' → '테스트치과' 인데 옛 이름이 남았음)
+        fresh = renamed_clinic(self.agent.cfg.get("clinic"), got.get("clinicName"))
+        if fresh:
+            self.agent.cfg["clinic"] = fresh
+            save_settings(self.agent.cfg)
+            self.root.after(0, self._draw_connect)
         if not got.get("outdated"):
             return False, ""
         self.up_url = got.get("url") or SITE

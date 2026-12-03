@@ -28,6 +28,14 @@ export async function POST(request: Request) {
   }
 
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null;
+  /*
+    ★ 그 기기가 붙어 있는 치과의 **지금 이름**을 같이 알려 줍니다 (2026-12-03).
+      에이전트는 연결할 때 받은 치과 이름을 PC 에 적어 두고 그대로 보여 줍니다. 치과가 상호를 바꾸면
+      (실제로 '치ㅣ' → '테스트치과') 에이전트 창에는 옛 이름이 계속 남았습니다. 동작에는 지장이 없지만
+      "엉뚱한 치과에 붙었나" 로 읽힙니다. 판을 물을 때(켤 때·6시간마다) 이름도 함께 받아 고칩니다.
+    ★ 기기를 못 알아보면 이름을 안 보냅니다 — 판 번호만 답하던 전과 같습니다.
+  */
+  let clinicName: string | null = null;
   if (token) {
     // ★ 기기 확인이 실패해도 판 번호는 답합니다 — 적어 두기만 건너뜁니다 (2026-11-19)
     const device = await deviceFromToken(token).catch(() => null);
@@ -38,9 +46,17 @@ export async function POST(request: Request) {
         .update({ agent_version: version, last_seen_at: new Date().toISOString() })
         .eq('id', device.id);
     }
+    if (device) {
+      const { data: org } = await createAdminClient()
+        .from('organizations')
+        .select('name')
+        .eq('id', device.clinicOrgId)
+        .maybeSingle();
+      clinicName = (org as { name?: string } | null)?.name?.trim() || null;
+    }
   }
 
-  return Response.json(agentUpdate(body.version), {
+  return Response.json({ ...agentUpdate(body.version), ...(clinicName ? { clinicName } : {}) }, {
     headers: { 'cache-control': 'no-store' },
   });
 }
