@@ -145,7 +145,12 @@ export async function queueAlimtalkNotice(input: {
         status: 'pending' as const,
       })),
     );
-    if (insertError) console.error('[alimtalk] 대기열에 못 넣었습니다', input.event, insertError.message);
+    // ★ 23505 = 같은 사람·같은 날 아침 안내가 이미 쌓임 (2026-12-07 의 하루 한 통 잠금). 오류가 아닙니다
+    if (insertError?.code === '23505') {
+      console.info('[alimtalk] 이미 쌓인 안내라 건너뜁니다', input.event);
+    } else if (insertError) {
+      console.error('[alimtalk] 대기열에 못 넣었습니다', input.event, insertError.message);
+    }
   } catch (error) {
     // ★ 업무는 이미 끝났습니다. 알림톡 때문에 되돌리지 않습니다
     console.error('[alimtalk] 대기열에 못 넣었습니다', input.event, error);

@@ -55,7 +55,7 @@ export async function runAutoComplete(now: Date = new Date()): Promise<AutoCompl
   for (const row of rows) {
     const shippedAt = shippedAtFor(row.shipped_at, now);
 
-    const { error } = await admin
+    const { data: changed, error } = await admin
       .from('orders')
       .update({ status: 'completed', shipped_at: shippedAt })
       .eq('id', row.id)
@@ -63,9 +63,15 @@ export async function runAutoComplete(now: Date = new Date()): Promise<AutoCompl
         ★ 그 사이에 사람이 손댔으면 건너뜁니다 — 상태가 그대로일 때만 바꿉니다.
           (치과가 방금 완료를 눌렀거나, 센터가 재스캔으로 되돌렸을 수 있습니다)
       */
-      .eq('status', row.status);
+      .eq('status', row.status)
+      .select('id');
 
-    if (error) continue;
+    /*
+      ★★ **실제로 바뀐 줄이 있을 때만** 셉니다 (2026-12-07). 이 일은 한 번의 시계에 두 번 불리는 일이
+        있습니다(파기 기록에 같은 시각 두 줄이 남아 확인됨). 전에는 0줄을 바꿔도 오류가 없으니 '완료' 로
+        세고 이력을 한 줄 더 넣었습니다 — 같은 주문에 '자동 완료' 이력이 두 번 남을 뻔했습니다.
+    */
+    if (error || !changed || changed.length === 0) continue;
 
     result.completed += 1;
     if (!row.shipped_at) result.shippedStamped += 1;
