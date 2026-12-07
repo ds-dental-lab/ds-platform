@@ -23,6 +23,7 @@ import { isAllowedPair, MAX_PER_TOOTH, unpairedAutoTooth, type Placement } from 
 import {
   findSameScanOrder,
   sameScanMessage,
+  sameTeeth,
   usableSizes,
   SAME_SCAN_DAYS,
   type ExistingScanOrder,
@@ -110,11 +111,24 @@ export interface CreateOrderInput {
    */
   incomingScanId?: string | null;
   plannedScanSizes?: number[];
+  /**
+   * 같은 스캔인 줄 **알고도** 넣겠다 — 창에서 「그래도 하나 더 등록」 을 눌렀을 때만 true.
+   * 넣을지는 치과가 정합니다 (사용자 결정 2026-12-07). 실수만 걸러 냅니다.
+   */
+  allowSameScan?: boolean;
 }
 
 export type CreateOrderResult =
   | { ok: true; orderId: string; orderNo: string }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * 같은 스캔으로 이미 넣은 주문 때문에 막혔을 때만 옵니다 (2026-12-07).
+       * 화면은 이것이 있으면 빨간 띠 대신 **창**을 띄웁니다 — 띠는 안 읽혔습니다.
+       */
+      sameScan?: { orderId: string; orderNo: string; teeth: number[] };
+    };
 
 // ---------- 검증 ----------
 
@@ -324,16 +338,30 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
   if ('error' in owners) return { ok: false, error: owners.error };
 
   /*
-    ★ 같은 스캔으로 같은 치아·같은 제품을 이미 주문했으면 **막습니다** (사용자 결정 2026-12-07).
+    ★ 같은 스캔으로 같은 치아·같은 제품을 이미 주문했으면 **한 번 세웁니다** (사용자 결정 2026-12-07).
+      화면이 창으로 묻고, 치과가 「그래도 하나 더 등록」 을 누르면 allowSameScan 으로 다시 옵니다.
       스캐너에서 케이스를 '복제' 해 두 번 보내면 주문이 둘이 되고, 둘 다 완료되면
       정산에 두 건으로 잡힙니다 (12월 2일·12월 7일).
 
-    ★ **치과만** 막습니다. 일부러 하나 더 넣어야 하는 드문 경우는 디자인센터가 넣습니다.
+    ★ **치과만** 세웁니다. 디자인센터 등록은 묻지 않습니다.
     ★ 주문번호를 받기 **전**입니다 — 막힌 주문이 번호를 먹지 않습니다.
   */
-  if (org.org_type === 'clinic') {
+  if (org.org_type === 'clinic' && !input.allowSameScan) {
     const same = await findSameScanBefore(supabase, owners.clinicOrgId, input, todayInKst());
-    if (same) return { ok: false, error: sameScanMessage(same.orderNo) };
+    if (same) {
+      return {
+        ok: false,
+        error: sameScanMessage(same.orderNo),
+        sameScan: {
+          orderId: same.orderId,
+          orderNo: same.orderNo,
+          teeth: sameTeeth(
+            same.items,
+            input.items.map((i) => ({ tooth: i.tooth, typeCode: i.typeCode })),
+          ),
+        },
+      };
+    }
   }
 
   // 주문번호 발급
@@ -635,7 +663,7 @@ async function findSameScanBefore(
   const { data, error } = await supabase
     .from('orders')
     .select(
-      'order_no, order_files(kind, file_size, deleted_at), order_items(tooth_number, type_code)',
+      'id, order_no, order_files(kind, file_size, deleted_at), order_items(tooth_number, type_code)',
     )
     .eq('clinic_org_id', clinicOrgId)
     .is('deleted_at', null)
@@ -649,12 +677,14 @@ async function findSameScanBefore(
   }
 
   type Row = {
+    id: string;
     order_no: string;
     order_files: { kind: string; file_size: number | null; deleted_at: string | null }[] | null;
     order_items: { tooth_number: number; type_code: string }[] | null;
   };
 
   const existing: ExistingScanOrder[] = ((data ?? []) as unknown as Row[]).map((o) => ({
+    orderId: o.id,
     orderNo: o.order_no,
     scanSizes: usableSizes(
       (o.order_files ?? []).filter((f) => f.kind === 'scan' && !f.deleted_at).map((f) => f.file_size),

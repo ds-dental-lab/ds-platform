@@ -10,6 +10,7 @@ import {
   findSameScanOrder,
   usableSizes,
   sameScanMessage,
+  sameTeeth,
   SINGLE_FILE_MIN_BYTES,
 } from '@/server/domain/same-scan';
 
@@ -74,9 +75,9 @@ describe('같은 것을 시키는가', () => {
 
 describe('같은 주문 찾기', () => {
   const before = [
-    { orderNo: 'ORD-A', scanSizes: [1, 2], items: [{ tooth: 16, typeCode: 'temp' }] },
-    { orderNo: 'ORD-B', scanSizes: real, items: [{ tooth: 26, typeCode: 'temp' }] },
-    { orderNo: 'ORD-C', scanSizes: real, items: [{ tooth: 16, typeCode: 'temp' }] },
+    { orderId: 'a', orderNo: 'ORD-A', scanSizes: [1, 2], items: [{ tooth: 16, typeCode: 'temp' }] },
+    { orderId: 'b', orderNo: 'ORD-B', scanSizes: real, items: [{ tooth: 26, typeCode: 'temp' }] },
+    { orderId: 'c', orderNo: 'ORD-C', scanSizes: real, items: [{ tooth: 16, typeCode: 'temp' }] },
   ];
 
   it('스캔도 같고 치아·제품도 같은 주문을 찾는다', () => {
@@ -98,6 +99,15 @@ describe('같은 주문 찾기', () => {
     ).toBeNull();
   });
 
+  it('겹치는 치아를 작은 것부터 한 번씩 돌려준다', () => {
+    expect(
+      sameTeeth(
+        [{ tooth: 27, typeCode: 'temp' }, { tooth: 26, typeCode: 'temp' }, { tooth: 16, typeCode: 'crown' }],
+        [{ tooth: 26, typeCode: 'temp' }, { tooth: 27, typeCode: 'temp' }, { tooth: 16, typeCode: 'temp' }],
+      ),
+    ).toEqual([26, 27]);
+  });
+
   it('말에 주문번호가 들어간다', () => {
     expect(sameScanMessage('ORD-C')).toContain('ORD-C');
   });
@@ -116,7 +126,24 @@ describe('막는 곳은 새 주문 등록 하나뿐', () => {
   it('새 주문 등록은 검사한다 — 치과일 때만', () => {
     const src = read('src/server/services/order.ts');
     expect(src).toContain('findSameScanBefore(');
-    expect(src).toMatch(/org\.org_type === 'clinic'\) \{\s*const same = await findSameScanBefore/);
+    expect(src).toMatch(/org\.org_type === 'clinic' && !input\.allowSameScan\) \{\s*const same = await findSameScanBefore/);
+  });
+
+  it('막히면 화면은 띠가 아니라 창을 띄운다', () => {
+    const form = read('src/components/order/NewOrderForm.tsx');
+    expect(form).toContain('if (result.sameScan) setSameScan(result.sameScan);');
+    expect(form).toContain('이미 접수된 주문입니다');
+  });
+
+  it('치과가 알고도 넣겠다면 넣는다 — 단추가 allowSameScan 으로 다시 보낸다', () => {
+    const form = read('src/components/order/NewOrderForm.tsx');
+    expect(form).toContain('하나 더 등록');
+    expect(form).toContain('아니요');
+    expect(form).toContain('void handleSubmit(true);');
+    expect(form).toContain('allowSameScan,');
+    // ★ 맨 아래 주문완료 단추는 **인자 없이** 불러야 합니다 — 클릭 이벤트가 true 로 읽히면 검사가 통째로 꺼집니다
+    expect(form).not.toContain('onClick={handleSubmit}');
+    expect(form).not.toContain('디자인센터에 알려 주세요');
   });
 
   it.each(['remake', 'rescan', 'repair'])('%s 은 검사하지 않는다', (name) => {

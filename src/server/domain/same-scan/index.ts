@@ -32,6 +32,7 @@ export interface ScanOrderShape {
 }
 
 export interface ExistingScanOrder extends ScanOrderShape {
+  orderId: string;
   orderNo: string;
 }
 
@@ -75,6 +76,16 @@ export function sameItem(
   return b.some((i) => keys.has(`${i.tooth}:${i.typeCode}`));
 }
 
+/** 두 주문에서 같은 제품으로 겹치는 치아 번호 (작은 것부터, 한 번씩) */
+export function sameTeeth(
+  a: { tooth: number; typeCode: string }[],
+  b: { tooth: number; typeCode: string }[],
+): number[] {
+  const keys = new Set(a.map((i) => `${i.tooth}:${i.typeCode}`));
+  const teeth = new Set(b.filter((i) => keys.has(`${i.tooth}:${i.typeCode}`)).map((i) => i.tooth));
+  return [...teeth].sort((x, y) => x - y);
+}
+
 /**
  * 지금 넣으려는 주문과 같은 주문을 찾습니다. 없으면 null.
  * 여럿이면 목록의 첫 번째 — 부르는 쪽이 최근 것부터 넘깁니다.
@@ -91,11 +102,7 @@ export function findSameScanOrder(
   return null;
 }
 
-/** 치과에 보여 주는 말 */
+/** 창을 못 띄우는 화면을 위한 말 (화면은 대개 이 글 대신 창을 띄웁니다) */
 export function sameScanMessage(orderNo: string): string {
-  return (
-    `같은 스캔으로 같은 치아를 이미 주문했습니다 (${orderNo}). ` +
-    '두 번 접수되지 않게 막았습니다. 다시 만들어야 하면 그 주문에서 리메이크를 요청하고, ' +
-    '일부러 하나 더 넣는 것이면 디자인센터에 알려 주세요.'
-  );
+  return `같은 스캔으로 같은 치아를 이미 접수했습니다 (${orderNo}). 하나 더 넣으려면 한 번 더 확인해 주세요.`;
 }

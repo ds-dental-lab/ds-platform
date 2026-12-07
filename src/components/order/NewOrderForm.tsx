@@ -338,6 +338,8 @@ function OrderFormBody({
   /** 오른쪽 위 업로드 알림. 큰 스캔 파일이 되고 있는지 보여 줍니다 */
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [error, setError] = useState('');
+  // ★ 같은 스캔으로 이미 넣은 주문 — 띠가 아니라 창으로 알립니다 (사용자 지적 2026-12-07, "위생사가 뭐야 하고 끌 것 같다")
+  const [sameScan, setSameScan] = useState<{ orderId: string; orderNo: string; teeth: number[] } | null>(null);
   // ★ 오류가 뜨면 그 띠를 화면 가운데로 — 스크롤 밖에 떠서 못 보는 일이 없게 (2026-11-13)
   useEffect(() => {
     if (!error) return;
@@ -738,7 +740,11 @@ function OrderFormBody({
     setHint('');
   }
 
-  async function handleSubmit() {
+  /**
+   * ★ allowSameScan — 같은 스캔 창에서 「하나 더 등록」 을 눌렀을 때만 true.
+   *   넣을지는 치과가 정합니다 (사용자 결정 2026-12-07 — "본인이 더 넣겠다면 넣게 해야지").
+   */
+  async function handleSubmit(allowSameScan = false) {
     // ★ 버튼을 잠가 두지 않습니다.
     //   눌러도 아무 일이 없으면 왜 안 되는지 알 수가 없습니다.
     //   누른 뒤에 무엇이 빈지 알려 주고, 그때부터 칸에도 표시를 답니다.
@@ -837,11 +843,14 @@ function OrderFormBody({
         // ★ 같은 스캔으로 같은 것을 두 번 넣지 못하게 견줄 재료 (2026-12-07)
         incomingScanId: incomingScan?.id ?? null,
         plannedScanSizes: pendingFiles.map((f) => f.size),
+        allowSameScan,
       });
 
       if (!result.ok) {
         setSaving(false);
-        setError(result.error);
+        // ★ 중복은 창으로, 나머지는 전처럼 띠로
+        if (result.sameScan) setSameScan(result.sameScan);
+        else setError(result.error);
         return;
       }
 
@@ -1586,6 +1595,55 @@ function OrderFormBody({
         </div>
       )}
 
+      {/*
+        ★ 같은 스캔으로 이미 접수한 주문 (2026-12-07).
+          글을 줄였습니다 — 한눈에 '이미 들어갔다' 만 읽히면 됩니다.
+          ★ 넣을지는 치과가 정합니다 — 「하나 더 등록」 이 그대로 넣고, 그 주문은 정산에 한 건으로 셉니다.
+      */}
+      {sameScan && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-6">
+          <div role="alertdialog" aria-labelledby="same-scan-title" className="w-full max-w-[400px] rounded-xl bg-white p-7 text-center shadow-xl">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#FDF0E3] text-[26px] font-bold text-[#D9730D]">
+              !
+            </span>
+            <h3 id="same-scan-title" className="mt-4 text-[18px] font-bold tracking-tight text-[#1A2130]">
+              이미 접수된 주문입니다
+            </h3>
+            <p className="mt-2 text-[14.5px] leading-relaxed text-[#4B5565]">
+              같은 스캔으로
+              {sameScan.teeth.length > 0 && <b className="font-bold text-[#1A2130]"> {sameScan.teeth.join(', ')}번</b>}
+              을 이미 접수했습니다.
+              <br />
+              <b className="font-bold text-[#1A2130]">하나 더 등록할까요?</b>
+            </p>
+            <p className="mt-3 rounded-md bg-[#F4F6F9] px-3 py-2 text-[14px] font-bold tabular-nums text-[#1A2130]">
+              {sameScan.orderNo}
+            </p>
+
+            {/* ★ 단추는 둘 — 물음에 '아니요 / 등록' 으로 답합니다 (사용자 요청 2026-12-07, 셋은 많았음) */}
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSameScan(null)}
+                className="h-11 flex-1 rounded-md bg-[#1279E8] text-[14px] font-bold text-white hover:bg-[#0F68C9]"
+              >
+                아니요
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSameScan(null);
+                  void handleSubmit(true);
+                }}
+                className="h-11 flex-1 rounded-md border border-[#D5DAE1] bg-white text-[14px] font-bold text-[#1A2130] hover:bg-[#F4F6F9]"
+              >
+                하나 더 등록
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 등록 완료 — 주문번호는 치과가 받아 적는 값이라 크게 보여 줍니다 */}
       {done && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-6">
@@ -1718,7 +1776,7 @@ function OrderFormBody({
 
         <button
           type="button"
-          onClick={handleSubmit}
+          onClick={() => void handleSubmit()}
           disabled={saving}
           className="h-12 flex-1 rounded bg-[#1279E8] text-[15px] font-bold text-white hover:bg-[#0F68C9] disabled:cursor-not-allowed disabled:bg-[#D5DAE2] disabled:text-[#8E98A8]"
         >
