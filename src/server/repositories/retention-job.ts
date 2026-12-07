@@ -21,9 +21,9 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { dueQuery } from '@/server/repositories/retention';
+import { purgeOrderFiles } from '@/server/repositories/file-purge';
 import { cutoffFor, RETENTION_TARGETS, PURGE_BATCH, type RetentionTarget } from '@/server/domain/retention';
 
-const BUCKET = 'order-files';
 /** 한 밤에 도는 묶음 수의 상한 — 무한히 돌지 않게 */
 const MAX_BATCHES = 20;
 
@@ -32,6 +32,8 @@ export interface RetentionJobResult {
   removed: Record<RetentionTarget, number>;
   /** 상한에 걸려 내일로 넘긴 항목 */
   leftover: RetentionTarget[];
+  /** 못 지운 까닭 — 비어 있어야 정상. 시계(pg_cron)가 받은 답에 남습니다 (2026-12-07) */
+  errors: string[];
 }
 
 /** 처리방침 제3조의 고정 보유기간 — 문의·알림 기록 30일 (domain/privacy FIXED_KEEP 과 같은 숫자, 사용자 결정 2026-09-08) */
@@ -74,6 +76,7 @@ export async function runRetentionJob(now: Date = new Date()): Promise<Retention
     orgs: 0,
     removed: { soft_deleted: 0, audit_log: 0, order_file: 0 },
     leftover: [],
+    errors: [],
   };
 
   // 파기는 디자인센터의 일입니다 — 설정도 센터 줄에만 있습니다
@@ -120,16 +123,16 @@ export async function runRetentionJob(now: Date = new Date()): Promise<Retention
             .select('id');
           removed = gone?.length ?? 0;
         } else {
-          // ★ 저장소를 먼저 비웁니다 — 표를 먼저 지우면 경로를 잃습니다
-          const paths = due.map((r) => r.storage_path).filter(Boolean) as string[];
-          if (paths.length > 0) await admin.storage.from(BUCKET).remove(paths);
-
-          const { data: gone } = await admin
-            .from('order_files')
-            .delete()
-            .in('id', due.map((r) => r.id))
-            .select('id');
-          removed = gone?.length ?? 0;
+          // ★ 표를 먼저, 저장소를 나중에 · 첨부만 있는 대화 말을 먼저 적어 둠 (2026-12-07, file-purge 의 주석)
+          const purged = await purgeOrderFiles(admin, due);
+          if (!purged.ok) {
+            // ★★ 전에는 여기서 **아무 말 없이 0건**이었습니다. 이제 까닭을 답에 싣고 기록에 남깁니다
+            console.error('[retention-job] 파일을 못 지웠습니다', target, purged.error);
+            result.errors.push(`${target}: ${purged.error}`);
+            break;
+          }
+          if (purged.storageError) result.errors.push(`${target}: 저장소 — ${purged.storageError}`);
+          removed = purged.removed;
         }
 
         result.removed[target] += removed;

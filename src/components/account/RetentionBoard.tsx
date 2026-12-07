@@ -69,10 +69,10 @@ export default function RetentionBoard({ board }: { board: Board }) {
 
         {/* ★ 왜 이 화면이 있는지 먼저 말합니다 */}
         <p className="border-b border-[#E8EBF0] bg-[#FBFCFD] px-5 py-3 text-[13px] leading-relaxed text-[#98A2B3]">
-          여태 <b className="font-semibold text-[#4A5567]">아무것도 진짜로 지워지지 않았습니다</b> —
-          지웠다고 표시만 하고 저장소의 덩어리와 열람 기록은 그대로 쌓입니다. 여기서 기간을
-          정하고 직접 누르면 그때 지워집니다. <b className="font-semibold text-[#B3312C]">저절로
-          돌지 않습니다.</b>
+          {/* ★ 2026-09-07 부터 새벽 3시에 저절로 돕니다 — 전에 적혀 있던 "저절로 돌지 않습니다" 는 옛말이었습니다 (2026-12-07) */}
+          정한 기간이 지난 것은 <b className="font-semibold text-[#4A5567]">매일 새벽 3시에 저절로 지워집니다</b> —
+          저장소의 파일까지 함께입니다. 기다리지 않고 지금 지우고 싶으면 아래 단추를 누르세요.
+          기간을 정하지 않은 항목은 지우지 않습니다.
         </p>
 
         {error && (

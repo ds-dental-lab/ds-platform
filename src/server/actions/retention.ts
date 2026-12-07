@@ -28,6 +28,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getSession } from '@/server/policies/session';
 import { dueQuery } from '@/server/repositories/retention';
+import { purgeOrderFiles } from '@/server/repositories/file-purge';
 import {
   checkKeepDays,
   cutoffFor,
@@ -41,8 +42,6 @@ export type RetentionResult = { ok: true } | { ok: false; error: string };
 export type PurgeResult =
   | { ok: true; removed: number; left: number }
   | { ok: false; error: string };
-
-const BUCKET = 'order-files';
 
 async function requireManager() {
   const session = await getSession();
@@ -155,18 +154,10 @@ export async function submitPurge(target: RetentionTarget): Promise<PurgeResult>
     */
     const admin = createAdminClient();
 
-    // ★ 저장소를 먼저 비웁니다 — 표를 먼저 지우면 경로를 잃습니다
-    const paths = rows.map((r) => r.storage_path).filter(Boolean) as string[];
-    if (paths.length > 0) await admin.storage.from(BUCKET).remove(paths);
-
-    const { data: gone, error: delError } = await admin
-      .from('order_files')
-      .delete()
-      .in('id', rows.map((r) => r.id))
-      .select('id');
-
-    if (delError) return { ok: false, error: `지우지 못했습니다: ${delError.message}` };
-    removed = gone?.length ?? 0;
+    // ★ 표를 먼저, 저장소를 나중에 · 첨부만 있는 대화 말을 먼저 적어 둠 (2026-12-07, repositories/file-purge)
+    const purged = await purgeOrderFiles(admin, rows);
+    if (!purged.ok) return { ok: false, error: `지우지 못했습니다: ${purged.error}` };
+    removed = purged.removed;
   }
 
   // 남은 수를 다시 셉니다 — "이어서 누르세요" 를 말해 주려고
