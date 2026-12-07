@@ -61,6 +61,8 @@ export interface DeviceHealthInput {
   heartbeatAt: string | null;
   lastSeenAt: string | null;
   lastErrorAt: string | null;
+  /** 마지막 오류 글 — 순간 끊김인지 가리는 데 씁니다. 모르면 비워 둡니다 */
+  lastError?: string | null;
   /** 설계 PC 가 스스로 본 '빠진 것' — 하나라도 있으면 확인 필요 */
   status?: { missing?: string[]; dentbird?: string };
   /** 어느 PC 인가 — 안 주면 꺼짐을 늘 '봐야 하는 꺼짐' 으로 봅니다 */
@@ -87,8 +89,22 @@ export function deviceState(d: DeviceHealthInput, now: number): DeviceState {
   if (d.status?.missing?.length) return 'warn';
   // ★ 2026-11-11 크롬에 못 붙는 동안은 계속 '확인 필요' — 한 시간 지났다고 정상으로 돌아가면 안 됩니다
   if (dentbirdBlocked(d.status)) return 'warn';
-  if (d.lastErrorAt && now - new Date(d.lastErrorAt).getTime() < RECENT_ERROR_MINUTES * 60_000) return 'warn';
+  // ★ 순간 끊김(인터넷이 잠깐 끊겼다 바로 붙은 것)은 '확인 필요' 로 두지 않습니다 (사용자 2026-12-07 —
+  //   "바로 회복된 건 표시 안 하게"). 그 오류는 다시 붙은 뒤에야 보고되므로, 보고가 왔다는 것이 곧 회복입니다.
+  //   계속 끊겨 있으면 위의 '꺼짐' 판정이 잡습니다. 지난 기록에는 그대로 남습니다.
+  if (d.lastErrorAt && now - new Date(d.lastErrorAt).getTime() < RECENT_ERROR_MINUTES * 60_000 && !isNetworkBlip(d.lastError)) {
+    return 'warn';
+  }
   return 'ok';
+}
+
+/**
+ * 기기가 서버에 잠깐 못 닿았다는 오류인가 — 치과 인터넷·공유기가 순간 끊길 때 나옵니다.
+ * ★ 에이전트·일꾼이 그 경우 '서버에 닿지 못했습니다' 로 시작하는 말을 남깁니다(tools/exocad-launcher).
+ */
+export function isNetworkBlip(message: string | null | undefined): boolean {
+  const m = message ?? '';
+  return /서버에 닿지 못했습니다/.test(m) || /getaddrinfo failed|WinError 100(53|54|60|61)|timed out/i.test(m);
 }
 
 const LABEL: Record<DeviceState, string> = {

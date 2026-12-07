@@ -1,6 +1,7 @@
 // 기기 상태판 판정 (2026-10-16)
 import { describe, it, expect } from 'vitest';
 import {
+  isNetworkBlip,
   deviceState,
   noShowToday,
   HEARTBEAT_INTERVAL_SECONDS,
@@ -214,5 +215,32 @@ describe('덴트버드 창 꺼짐 알림 (2026-11-26)', () => {
     expect(justClosed({ dentbird: '꺼짐' }, { dentbird: '창 꺼짐 — x' })).toBe(true);
     expect(justClosed({ dentbird: '창 꺼짐 — x' }, { dentbird: '창 꺼짐 — x' })).toBe(false);
     expect(justClosed({ dentbird: '창 꺼짐 — x' }, { dentbird: '켜짐' })).toBe(false);
+  });
+});
+
+describe('순간 끊김은 확인 필요로 두지 않습니다 (사용자 2026-12-07)', () => {
+  const now = new Date('2026-12-07T04:10:00Z').getTime();
+  const on = { heartbeatAt: '2026-12-07T04:09:00Z', lastSeenAt: '2026-12-07T04:09:30Z', lastErrorAt: '2026-12-07T04:07:47Z' };
+
+  it('★ 서버에 잠깐 못 닿았다가 다시 붙었으면 정상', () => {
+    const lastError = '물어보기 실패: 서버에 닿지 못했습니다 — <urlopen error [Errno 11001] getaddrinfo failed>';
+    expect(deviceState({ ...on, lastError }, now)).toBe('ok');
+  });
+
+  it('다른 오류는 전처럼 한 시간 동안 확인 필요', () => {
+    expect(deviceState({ ...on, lastError: '프린터 — 아무 프린터도 못 찾았습니다' }, now)).toBe('warn');
+    expect(deviceState({ ...on, lastError: null }, now)).toBe('warn');
+  });
+
+  it('끊긴 채 신호가 없으면 순간 끊김이어도 꺼짐으로 봅니다', () => {
+    const off = { heartbeatAt: '2026-12-07T03:40:00Z', lastSeenAt: null, lastErrorAt: '2026-12-07T03:40:00Z' };
+    expect(deviceState({ ...off, lastError: '서버에 닿지 못했습니다' }, now)).toBe('offline');
+  });
+
+  it('순간 끊김의 말들', () => {
+    expect(isNetworkBlip('물어보기 실패: 서버에 닿지 못했습니다 — <urlopen error [WinError 10053] …>')).toBe(true);
+    expect(isNetworkBlip('<urlopen error [WinError 10060] …>')).toBe(true);
+    expect(isNetworkBlip('일시 정지 — 필라멘트가 끊겼거나 떨어졌을 수 있습니다')).toBe(false);
+    expect(isNetworkBlip(null)).toBe(false);
   });
 });
