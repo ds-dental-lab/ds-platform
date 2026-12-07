@@ -834,6 +834,9 @@ function OrderFormBody({
       const result = await submitOrder({
         ...payload,
         plannedFileCount: pendingFiles.length + (incomingScan?.fileCount ?? 0),
+        // ★ 같은 스캔으로 같은 것을 두 번 넣지 못하게 견줄 재료 (2026-12-07)
+        incomingScanId: incomingScan?.id ?? null,
+        plannedScanSizes: pendingFiles.map((f) => f.size),
       });
 
       if (!result.ok) {

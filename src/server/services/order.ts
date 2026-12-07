@@ -20,6 +20,13 @@ import {
   type ProsthesisCatalog,
 } from '@/server/domain/prosthesis';
 import { isAllowedPair, MAX_PER_TOOTH, unpairedAutoTooth, type Placement } from '@/server/domain/duplicate';
+import {
+  findSameScanOrder,
+  sameScanMessage,
+  usableSizes,
+  SAME_SCAN_DAYS,
+  type ExistingScanOrder,
+} from '@/server/domain/same-scan';
 import { computeBridges, type ToothPlacement } from '@/server/domain/bridge';
 import { isValidShade } from '@/server/domain/shade';
 import { resolveOrderOptions } from '@/server/domain/production-option';
@@ -93,6 +100,16 @@ export interface CreateOrderInput {
    *   그래서 이 값은 '업로드중으로 시작할까' 를 정하는 데만 씁니다.
    */
   plannedFileCount?: number;
+  /**
+   * 같은 스캔으로 같은 것을 두 번 주문하지 못하게 견줄 재료 (2026-12-07).
+   *
+   *   incomingScanId   — 치과 PC 가 올려 둔 스캔으로 넣는 주문. 크기는 **서버가 표에서** 읽습니다
+   *   plannedScanSizes — 화면에서 고른 파일들의 바이트 크기 (올리기 전)
+   *
+   * ★ 없으면 견주지 않습니다 (파일 없이 넣는 주문).
+   */
+  incomingScanId?: string | null;
+  plannedScanSizes?: number[];
 }
 
 export type CreateOrderResult =
@@ -305,6 +322,19 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
 
   const owners = await resolveOwners(supabase, membership.org_id, org.org_type, input);
   if ('error' in owners) return { ok: false, error: owners.error };
+
+  /*
+    ★ 같은 스캔으로 같은 치아·같은 제품을 이미 주문했으면 **막습니다** (사용자 결정 2026-12-07).
+      스캐너에서 케이스를 '복제' 해 두 번 보내면 주문이 둘이 되고, 둘 다 완료되면
+      정산에 두 건으로 잡힙니다 (12월 2일·12월 7일).
+
+    ★ **치과만** 막습니다. 일부러 하나 더 넣어야 하는 드문 경우는 디자인센터가 넣습니다.
+    ★ 주문번호를 받기 **전**입니다 — 막힌 주문이 번호를 먹지 않습니다.
+  */
+  if (org.org_type === 'clinic') {
+    const same = await findSameScanBefore(supabase, owners.clinicOrgId, input, todayInKst());
+    if (same) return { ok: false, error: sameScanMessage(same.orderNo) };
+  }
 
   // 주문번호 발급
   const { data: orderNo, error: noError } = await supabase.rpc('next_order_no');
@@ -561,6 +591,81 @@ async function closeOrderTypeExtras(
       .eq('kind', setup.pickup)
       .eq('status', 'open');
   }
+}
+
+/**
+ * 이 치과가 최근에 같은 스캔으로 같은 것을 주문했는지 찾습니다.
+ *
+ * ★ 지운 주문·취소된 주문은 안 봅니다 — 잘못 넣은 것을 지우고 다시 넣을 수 있어야 합니다.
+ * ★ 읽다가 틀어지면 **막지 않습니다.** 이 검사가 고장 났다고 주문을 못 넣으면 안 됩니다.
+ *   대신 로그에 남깁니다.
+ */
+async function findSameScanBefore(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  clinicOrgId: string,
+  input: CreateOrderInput,
+  today: string,
+): Promise<ExistingScanOrder | null> {
+  const sizes: (number | null | undefined)[] = [...(input.plannedScanSizes ?? [])];
+
+  if (input.incomingScanId) {
+    const { data: scan, error } = await supabase
+      .from('incoming_scans')
+      .select('file_size, files')
+      .eq('id', input.incomingScanId)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[same-scan] 올라온 스캔을 읽지 못했습니다', error.message);
+      return null;
+    }
+
+    const row = scan as { file_size: number | null; files: { size?: number }[] | null } | null;
+    const listed = (row?.files ?? []).map((f) => f?.size);
+    // 파일 목록이 없던 옛 줄은 통짜 크기 하나
+    sizes.push(...(listed.length > 0 ? listed : [row?.file_size]));
+  }
+
+  const scanSizes = usableSizes(sizes);
+  if (scanSizes.length === 0) return null;
+
+  const since = new Date(`${today}T00:00:00+09:00`);
+  since.setDate(since.getDate() - SAME_SCAN_DAYS);
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select(
+      'order_no, order_files(kind, file_size, deleted_at), order_items(tooth_number, type_code)',
+    )
+    .eq('clinic_org_id', clinicOrgId)
+    .is('deleted_at', null)
+    .neq('status', 'cancelled')
+    .gte('created_at', since.toISOString())
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('[same-scan] 지난 주문을 읽지 못했습니다', error.message);
+    return null;
+  }
+
+  type Row = {
+    order_no: string;
+    order_files: { kind: string; file_size: number | null; deleted_at: string | null }[] | null;
+    order_items: { tooth_number: number; type_code: string }[] | null;
+  };
+
+  const existing: ExistingScanOrder[] = ((data ?? []) as unknown as Row[]).map((o) => ({
+    orderNo: o.order_no,
+    scanSizes: usableSizes(
+      (o.order_files ?? []).filter((f) => f.kind === 'scan' && !f.deleted_at).map((f) => f.file_size),
+    ),
+    items: (o.order_items ?? []).map((i) => ({ tooth: i.tooth_number, typeCode: i.type_code })),
+  }));
+
+  return findSameScanOrder(
+    { scanSizes, items: input.items.map((i) => ({ tooth: i.tooth, typeCode: i.typeCode })) },
+    existing,
+  );
 }
 
 async function resolveOwners(
