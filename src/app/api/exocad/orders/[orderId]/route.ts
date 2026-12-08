@@ -18,7 +18,8 @@ import { after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { verifyExocadToken } from '@/server/exocad/token';
 import { buildExocadPayload, isExocadScanFile } from '@/server/domain/exocad';
-import { fitMemo, hasFitMemo } from '@/server/domain/fit-value';
+import { fitMemo, hasFitMemo, memoProducts } from '@/server/domain/fit-value';
+import { buildAbbr, type ProsthesisCatalog } from '@/server/domain/prosthesis';
 import { fitForLauncher } from '@/server/repositories/fit-value';
 import { todayInKst } from '@/server/domain/week';
 
@@ -39,7 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     .select(
       'id, order_no, created_at, patient_label, notes, clinic_org_id, patient:patients(name), ' +
         'clinic:organizations!orders_clinic_org_id_fkey(name), ' +
-        'order_items(id, tooth_number, type_code, is_pontic), ' +
+        'order_items(id, tooth_number, type_code, material_code, is_pontic), ' +
         'order_bridges(id, order_bridge_members(order_item_id)), ' +
         'order_files(id, kind, file_name, file_size, storage_path, upload_status, deleted_at)',
     )
@@ -59,7 +60,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     clinic_org_id: string;
     clinic: { name: string } | null;
     patient: { name: string } | null;
-    order_items: { id: string; tooth_number: number; type_code: string; is_pontic: boolean }[];
+    order_items: { id: string; tooth_number: number; type_code: string; material_code: string; is_pontic: boolean }[];
     order_bridges: { id: string; order_bridge_members: { order_item_id: string }[] }[];
     order_files: {
       id: string;
@@ -91,18 +92,41 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
       덴트버드가 설계합니다. 크라운과 같은 주문에 들어오므로, 넣으면 런처가
       'exocad 로 못 옮긴 종류 — 손으로 추가하세요' 라고 엉뚱하게 시킵니다.
   */
-  const { data: autoTypes } = await admin
+  const { data: typeRows } = await admin
     .from('prosthesis_types')
-    .select('code')
-    .eq('auto_pipeline', true);
-  const autoCodes = new Set(((autoTypes ?? []) as { code: string }[]).map((t) => t.code));
+    .select('code, abbr, auto_pipeline, abbr_material_only, prosthesis_materials(code, abbr)');
+  const types = (typeRows ?? []) as unknown as {
+    code: string;
+    abbr: string;
+    auto_pipeline: boolean;
+    abbr_material_only: boolean;
+    prosthesis_materials: { code: string; abbr: string }[] | null;
+  }[];
+  const autoCodes = new Set(types.filter((t) => t.auto_pipeline).map((t) => t.code));
+  const exocadItems = order.order_items.filter((it) => !autoCodes.has(it.type_code));
+
+  /*
+    ★ 메모 창 맨 위에 적을 이 주문의 제품 (2026-12-08 — SCRP 인지 Cementation 인지).
+      이름은 화면과 같은 규칙(buildAbbr)으로 짓습니다. 제품표를 못 읽으면 코드가 그대로 나갑니다
+      ('implant/abut_zir_scrp') — 빈 칸보다 낫고, 틀린 이름보다 낫습니다.
+  */
+  const abbrCatalog = types.map((t) => ({
+    code: t.code,
+    abbr: t.abbr,
+    abbrMaterialOnly: t.abbr_material_only,
+    materials: t.prosthesis_materials ?? [],
+  })) as unknown as ProsthesisCatalog;
+  const products = memoProducts(
+    exocadItems.map((it) => ({ toothNumber: it.tooth_number, typeCode: it.type_code, materialCode: it.material_code })),
+    (typeCode, materialCode) => buildAbbr(abbrCatalog, typeCode, materialCode),
+  );
 
   const { payload, unknownTypes } = buildExocadPayload({
     orderId: order.id,
     orderNo: order.order_no,
     patientName: order.patient?.name ?? order.patient_label,
     orderDate: order.created_at.slice(0, 10),
-    items: order.order_items.filter((it) => !autoCodes.has(it.type_code)).map((it) => ({
+    items: exocadItems.map((it) => ({
       id: it.id,
       toothNumber: it.tooth_number,
       typeCode: it.type_code,
@@ -139,7 +163,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
   });
 
   return Response.json(
-    { ...payload, unknownTypes, memo: memo && hasFitMemo(memo) ? memo : null, memoError: !fit.ok },
+    {
+      ...payload,
+      unknownTypes,
+      memo: memo && hasFitMemo(memo) ? memo : null,
+      memoError: !fit.ok,
+      // ★ 메모가 없는 치과도 제품은 봅니다 — 그래서 memo 밖에 따로 싣습니다
+      clinicName: order.clinic?.name ?? '',
+      products,
+    },
     { headers: { 'cache-control': 'no-store' } },
   );
 }

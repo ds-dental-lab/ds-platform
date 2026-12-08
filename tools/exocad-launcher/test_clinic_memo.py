@@ -14,6 +14,8 @@ ORDER = {
     "orderNo": "ORD-261202-009",
     "patientName": "홍길동",
     "teeth": [{"number": 36}, {"number": 35}],
+    "clinicName": "행복치과",
+    "products": [{"teeth": "35", "name": "Zir-Cr"}, {"teeth": "36", "name": "Abut+Zir(SCRP)"}],
     "memo": {
         "clinicName": "행복치과",
         "numbers": [{"label": "자연치", "value": "0.04"}, {"label": "맞결", "value": "-0.05"}],
@@ -34,19 +36,45 @@ class MemoOf(unittest.TestCase):
 
     def test_nothing_to_show_is_none(self):
         # 서버가 보여 줄 것이 없다고 하면(memo null) 창을 안 띄웁니다
-        self.assertIsNone(clinic_memo.memo_of({**ORDER, "memo": None}))
+        self.assertIsNone(clinic_memo.memo_of({**ORDER, "memo": None, "products": []}))
+
+    def test_products_alone_still_show(self):
+        # ★ 적어 둔 메모가 없는 치과의 주문에도 제품은 봅니다 (2026-12-08 — SCRP 인지 세멘인지)
+        m = clinic_memo.memo_of({**ORDER, "memo": None})
+        self.assertEqual(m["clinicName"], "행복치과")
+        self.assertEqual(clinic_memo.sections(m), [("product", "35", "Zir-Cr"), ("product", "36", "Abut+Zir(SCRP)")])
+
+    def test_old_server_without_products(self):
+        # 옛 서버는 products 를 안 보냅니다 — 전처럼 메모만 뜹니다
+        old = {k: v for k, v in ORDER.items() if k not in ("products", "clinicName")}
+        m = clinic_memo.memo_of(old)
+        self.assertEqual(m["clinicName"], "행복치과")
+        self.assertNotIn("product", [k for k, _, _ in clinic_memo.sections(m)])
 
     def test_read_failure_is_shown_not_hidden(self):
         # ★ 못 읽은 것을 '적어 둔 것이 없다' 로 보이게 하지 않습니다
         m = clinic_memo.memo_of({**ORDER, "memo": None, "memoError": True})
         self.assertIn("읽지 못했습니다", m["error"])
-        self.assertEqual(clinic_memo.sections(m)[0][0], "alert")
+        # ★ 메모를 못 읽어도 제품은 적습니다
+        self.assertEqual([k for k, _, _ in clinic_memo.sections(m)], ["product", "product", "alert"])
+
+
+class ProductTone(unittest.TestCase):
+    def test_scrp_and_cementation_differ(self):
+        self.assertEqual(clinic_memo.product_tone("Abut+Zir(SCRP)"), "scrp")
+        self.assertEqual(clinic_memo.product_tone("Abut + Zir(Cementation)"), "cem")
+
+    def test_others_have_no_tone(self):
+        self.assertEqual(clinic_memo.product_tone("Zir-Cr"), "")
+        self.assertEqual(clinic_memo.product_tone("implant/abut_x"), "")
 
 
 class Sections(unittest.TestCase):
     def test_order(self):
         kinds = [(k, label) for k, label, _ in clinic_memo.sections(clinic_memo.memo_of(ORDER))]
         self.assertEqual(kinds, [
+            ("product", "35"),         # 이 주문의 제품이 맨 위 (2026-12-08)
+            ("product", "36"),
             ("alert", ""),             # 내면값이 바뀌었습니다
             ("order", "이 주문의 메모"),  # 이번에만 해당하는 것이 맨 위
             ("pair", "자연치"),
@@ -57,7 +85,7 @@ class Sections(unittest.TestCase):
         ])
 
     def test_changed_date_in_words(self):
-        first = clinic_memo.sections(clinic_memo.memo_of(ORDER))[0]
+        first = [s for s in clinic_memo.sections(clinic_memo.memo_of(ORDER)) if s[0] == "alert"][0]
         self.assertEqual(first[2], "12월 1일에 내면값이 바뀌었습니다")
 
     def test_empty_parts_are_left_out(self):
@@ -93,7 +121,7 @@ class WriteMemo(unittest.TestCase):
     def test_nothing_to_show_removes_old_memo(self):
         # ★ 앞 주문의 메모가 남아 다음 치과 작업에 보이면 안 됩니다
         clinic_memo.write_memo(ORDER)
-        self.assertFalse(clinic_memo.write_memo({**ORDER, "memo": None}))
+        self.assertFalse(clinic_memo.write_memo({**ORDER, "memo": None, "products": []}))
         self.assertFalse(clinic_memo.memo_path().exists())
 
 

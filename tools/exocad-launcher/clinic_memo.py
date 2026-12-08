@@ -15,6 +15,11 @@ r"""exocad 옆에 늘 떠 있는 **치과 메모 창** (2026-12-02).
     - exocad(목록·CAD)를 다 닫으면 이 창도 닫힙니다. ✕ 로 먼저 닫아도 됩니다.
 ★ 끌어서 옮긴 자리를 기억합니다. 접으면 치과 이름 한 줄만 남습니다.
 ★ **Q 를 누르면 접고 폅니다** (사용자 2026-12-02). exocad 가 앞에 있을 때만 듣습니다.
+★ **맨 위에 이 주문의 제품**을 적습니다 (사용자 2026-12-08 — "현재 주문이 SCRP 인지 세멘인지도 보이면").
+  임플란트는 조이는 방식과 붙이는 방식이 설계부터 다른데 exocad 주문서에는 그 구분이 없습니다.
+  그래서 적어 둔 메모가 없는 치과의 주문에도 창은 뜹니다(제품 한 줄).
+★ 모양 (사용자 2026-12-08 — "너무 투박해 보이네") — 어두운 판, 둥근 모서리, 수치는 칸으로.
+  exocad 화면 위에 얹히는 것이라 흰 창보다 눈에 덜 걸립니다.
 ★ 덴플로우에서 버튼으로 보낸 주문의 메모만 압니다. exocad 안에서 다른 케이스로 넘어가도 창은 따라가지
   않습니다 — 그래서 창 머리에 **환자와 주문번호**를 늘 적어 둡니다(지금 보는 케이스와 다르면 눈에 띄게).
 """
@@ -47,14 +52,22 @@ KEY_MS = 40
 #: 같이 눌려 있으면 듣지 않는 글쇠 — Ctrl · Alt · 윈도우 (Ctrl+Q 같은 다른 단축키와 안 섞이게)
 MODIFIER_KEYS = (0x11, 0x12, 0x5B, 0x5C)
 
-WIDTH = 300
-INK = "#14263A"
-NAVY = "#16324F"
-SOFT = "#5B6C7D"
-LINE = "#E3E8EB"
-WARN_BG = "#FFF6E5"
-WARN_INK = "#8A5A12"
+#: ★ 작게 (사용자 2026-12-08 — "너무 크면 불편해"). exocad 화면을 가리는 넓이가 곧 값입니다
+WIDTH = 252
+PAD = 10
+CARD = "#171E28"     # 판
+HEAD = "#1E2733"     # 머리
+CELL = "#212B38"     # 수치 칸 · 치아 번호 알약
+EDGE = "#313D4C"     # 테두리 · 가름선
+INK = "#F1F4F7"
+SOFT = "#8C9AAA"
+BODY = "#D5DCE4"     # 긴 글
+WARN_BG = "#372B12"
+WARN_INK = "#FFCB7A"
+SCRP_INK = "#74BBFF"  # 조이는 방식
+CEM_INK = "#FFB86B"   # 붙이는 방식
 FONT = "Malgun Gothic"
+NUM_FONT = "Segoe UI"
 
 
 def state_dir() -> Path:
@@ -90,24 +103,36 @@ def memo_of(data: dict) -> dict | None:
         "orderNo": str(data.get("orderNo") or ""),
         "teeth": ", ".join(str(t.get("number")) for t in (data.get("teeth") or []) if t.get("number")),
     }
+    # ★ 제품과 치과 이름은 메모 밖에 따로 옵니다 — 적어 둔 메모가 없는 치과의 주문에도 제품은 보여야 합니다.
+    #   옛 서버는 안 보냅니다(빈 목록) — 그때는 전처럼 메모가 있을 때만 뜹니다.
+    products = [
+        {"teeth": str(p.get("teeth") or ""), "name": str(p.get("name") or "")}
+        for p in (data.get("products") or [])
+        if isinstance(p, dict) and p.get("name")
+    ]
+    head["products"] = products
+    clinic = str(data.get("clinicName") or "")
     if data.get("memoError"):
-        return {**head, "clinicName": "", "error": "치과 메모를 읽지 못했습니다 — 덴플로우 주문 화면에서 확인해 주세요"}
+        return {**head, "clinicName": clinic, "error": "치과 메모를 읽지 못했습니다 — 덴플로우 주문 화면에서 확인해 주세요"}
     if not isinstance(memo, dict):
-        return None
-    return {**head, **memo}
+        return {**head, "clinicName": clinic} if products else None
+    return {**head, "clinicName": clinic, **memo}
 
 
 def sections(memo: dict) -> list[tuple[str, str, str]]:
     """
     창에 그릴 줄들 — (종류, 이름표, 글).
 
-    종류: 'alert'(주황 띠) · 'order'(이 주문의 메모) · 'pair'(이름: 값) · 'note'(긴 글)
-    ★ 순서 — 이 주문에만 해당하는 것(치과가 적은 주문 메모)이 맨 위, 그다음 수치, 맨 아래 치과 메모.
+    종류: 'product'(치아 번호, 제품) · 'alert'(주황 띠) · 'order'(이 주문의 메모) · 'pair'(이름: 값) · 'note'(긴 글)
+    ★ 순서 — 이 주문에만 해당하는 것(제품, 치과가 적은 주문 메모)이 맨 위, 그다음 수치, 맨 아래 치과 메모.
       늘 같은 것은 아래에, 이번에만 다른 것은 위에 둡니다.
+    ★ 메모를 못 읽었어도 제품은 적습니다 — 제품은 주문에서 온 것이라 따로 읽힙니다.
     """
+    out: list[tuple[str, str, str]] = [
+        ("product", str(p.get("teeth", "")), str(p.get("name", ""))) for p in memo.get("products") or []
+    ]
     if memo.get("error"):
-        return [("alert", "", str(memo["error"]))]
-    out: list[tuple[str, str, str]] = []
+        return [*out, ("alert", "", str(memo["error"]))]
     if memo.get("changedOn"):
         m, d = str(memo["changedOn"])[5:7].lstrip("0"), str(memo["changedOn"])[8:10].lstrip("0")
         out.append(("alert", "", f"{m}월 {d}일에 내면값이 바뀌었습니다"))
@@ -122,6 +147,21 @@ def sections(memo: dict) -> list[tuple[str, str, str]]:
     if memo.get("note"):
         out.append(("note", "치과 메모", str(memo["note"])))
     return out
+
+
+def product_tone(name: str) -> str:
+    """
+    제품 이름의 색 — 'scrp'(조이는 방식) · 'cem'(붙이는 방식) · ''(그 밖).
+
+    ★ 둘은 홀 유무가 갈리는 것이라 글자를 읽기 전에 색으로 먼저 갈립니다.
+    ★ 이름에 적힌 낱말로만 가립니다. 못 가리면 색을 안 입힙니다 — 틀린 색보다 색 없는 쪽이 낫습니다.
+    """
+    n = name.upper()
+    if "SCRP" in n or "SCREW" in n:
+        return "scrp"
+    if "CEMENT" in n:
+        return "cem"
+    return ""
 
 
 def head_line(memo: dict) -> str:
@@ -233,7 +273,7 @@ class MemoWindow:
         self.root = tk.Tk()
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
-        self.root.configure(bg=LINE)
+        self.root.configure(bg=EDGE)
         self.folded = False
         self.mtime = 0.0
         self.seen_exocad = False
@@ -252,65 +292,123 @@ class MemoWindow:
     # -- 그리기
     def _build(self) -> None:
         tk = self.tk
-        self.frame = tk.Frame(self.root, bg="#FFFFFF")
+        self.root.configure(bg=EDGE)
+        try:
+            self.root.attributes("-alpha", 0.97)
+        except Exception:  # noqa: BLE001 — 비침은 멋일 뿐입니다
+            pass
+        self.frame = tk.Frame(self.root, bg=CARD)
         self.frame.pack(padx=1, pady=1, fill="both", expand=True)
 
-        self.head = tk.Frame(self.frame, bg=NAVY, cursor="fleur")
+        self.head = tk.Frame(self.frame, bg=HEAD, cursor="fleur")
         self.head.pack(fill="x")
-        self.title = tk.Label(self.head, text="", font=(FONT, 11, "bold"), bg=NAVY, fg="#FFFFFF", anchor="w")
-        self.title.grid(row=0, column=0, sticky="we", padx=(12, 4), pady=(8, 0))
-        self.sub = tk.Label(self.head, text="", font=(FONT, 9), bg=NAVY, fg="#B9C6D4", anchor="w",
-                            wraplength=WIDTH - 24, justify="left")
-        self.sub.grid(row=1, column=0, columnspan=3, sticky="we", padx=12, pady=(0, 8))
-        self.fold_btn = tk.Label(self.head, text=f"접기 {FOLD_KEY_NAME}", font=(FONT, 9), bg=NAVY, fg="#B9C6D4", cursor="hand2")
-        self.fold_btn.grid(row=0, column=1, padx=4, pady=(8, 0))
-        close = tk.Label(self.head, text="✕", font=(FONT, 10, "bold"), bg=NAVY, fg="#B9C6D4", cursor="hand2")
-        close.grid(row=0, column=2, padx=(4, 10), pady=(8, 0))
+        self.title = tk.Label(self.head, text="", font=(FONT, 10, "bold"), bg=HEAD, fg=INK, anchor="w")
+        self.title.grid(row=0, column=0, sticky="we", padx=(PAD, 4), pady=(6, 0))
+        self.sub = tk.Label(self.head, text="", font=(FONT, 8), bg=HEAD, fg=SOFT, anchor="w",
+                            wraplength=WIDTH - PAD * 2, justify="left")
+        self.sub.grid(row=1, column=0, columnspan=3, sticky="we", padx=PAD, pady=(0, 6))
+        # 접고 펴는 단추 — 글쇠 모양. 글자는 그대로 두고 접힌 동안만 밝아집니다
+        self.fold_btn = tk.Label(self.head, text=FOLD_KEY_NAME, font=(NUM_FONT, 8, "bold"), bg=CELL, fg=SOFT,
+                                 cursor="hand2", padx=6, pady=0)
+        self.fold_btn.grid(row=0, column=1, padx=2, pady=(6, 0))
+        close = tk.Label(self.head, text="✕", font=(FONT, 9), bg=HEAD, fg=SOFT, cursor="hand2", padx=6)
+        close.grid(row=0, column=2, padx=(2, PAD - 6), pady=(6, 0))
         self.head.columnconfigure(0, weight=1)
 
         self.fold_btn.bind("<Button-1>", lambda _e: self._toggle())
         close.bind("<Button-1>", lambda _e: self._quit())
+        close.bind("<Enter>", lambda _e: close.config(fg=INK))
+        close.bind("<Leave>", lambda _e: close.config(fg=SOFT))
         for w in (self.head, self.title, self.sub):
             w.bind("<ButtonPress-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
             w.bind("<ButtonRelease-1>", self._drag_end)
 
+    def _round(self) -> None:
+        """
+        모서리를 둥글게 (윈도우 11). 옛 윈도우에서는 아무 일도 안 일어납니다 — 네모로 뜰 뿐입니다.
+        """
+        try:
+            import ctypes  # noqa: PLC0415
+
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+            pref = ctypes.c_int(2)  # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _gap(self, parent, h: int) -> None:  # noqa: ANN001
+        self.tk.Frame(parent, bg=CARD, height=h).pack(fill="x")
+
+    def _rule(self, parent) -> None:  # noqa: ANN001
+        self.tk.Frame(parent, bg=EDGE, height=1).pack(fill="x", padx=PAD, pady=(7, 0))
+
     def _render(self, memo: dict) -> None:
         tk = self.tk
+        inner = WIDTH - PAD * 2
         self.title.config(text=memo.get("clinicName") or "덴플로우 메모")
         self.sub.config(text=head_line(memo))
         if self.body is not None:
             self.body.destroy()
-        self.body = tk.Frame(self.frame, bg="#FFFFFF")
+        self.body = body = tk.Frame(self.frame, bg=CARD)
         rows = sections(memo)
-        pairs = tk.Frame(self.body, bg="#FFFFFF")
-        pair_count = 0
-        for kind, label, text in rows:
+
+        # 1. 이 주문의 제품 — 치아 번호 알약 + 이름. SCRP·Cementation 은 색으로 먼저 갈립니다
+        products = [r for r in rows if r[0] == "product"]
+        for _kind, teeth, name in products:
+            line = tk.Frame(body, bg=CARD)
+            line.pack(fill="x", padx=PAD, pady=(7, 0))
+            if teeth:
+                tk.Label(line, text=teeth, font=(NUM_FONT, 9, "bold"), bg=CELL, fg=INK, padx=6, pady=1).pack(side="left", anchor="n")
+            tone = product_tone(name)
+            tk.Label(line, text=name, font=(NUM_FONT, 10, "bold"), bg=CARD,
+                     fg=SCRP_INK if tone == "scrp" else CEM_INK if tone == "cem" else INK,
+                     anchor="w", justify="left", wraplength=inner - 60).pack(side="left", padx=(7, 0), fill="x")
+
+        rest = [r for r in rows if r[0] != "product"]
+        if products and rest:
+            self._rule(body)
+
+        # 2. 띠와 이 주문의 메모 — 이번에만 해당하는 것
+        for kind, label, text in rest:
             if kind == "alert":
-                tk.Label(self.body, text=text, font=(FONT, 9, "bold"), bg=WARN_BG, fg=WARN_INK, anchor="w",
-                         wraplength=WIDTH - 36, justify="left", padx=10, pady=6).pack(fill="x", padx=8, pady=(8, 0))
-            elif kind == "pair":
-                r, c = divmod(pair_count, 2)
-                cell = tk.Frame(pairs, bg="#FFFFFF")
-                cell.grid(row=r, column=c, sticky="we", padx=(0, 10), pady=2)
-                tk.Label(cell, text=label, font=(FONT, 9), bg="#FFFFFF", fg=SOFT, anchor="w", width=7).pack(side="left")
-                tk.Label(cell, text=text, font=(FONT, 11, "bold"), bg="#FFFFFF", fg=INK, anchor="w").pack(side="left")
-                pair_count += 1
-            else:
-                if pair_count and not pairs.winfo_ismapped():
-                    pairs.pack(fill="x", padx=12, pady=(8, 0))
-                box_bg = WARN_BG if kind == "order" else "#FFFFFF"
-                box = tk.Frame(self.body, bg=box_bg)
-                box.pack(fill="x", padx=8 if kind == "order" else 12, pady=(8, 0))
-                tk.Label(box, text=label, font=(FONT, 9, "bold"), bg=box_bg,
-                         fg=WARN_INK if kind == "order" else SOFT, anchor="w").pack(fill="x", padx=4 if kind == "order" else 0, pady=(4 if kind == "order" else 0, 0))
-                tk.Label(box, text=text, font=(FONT, 10), bg=box_bg, fg=INK, anchor="w",
-                         wraplength=WIDTH - 36, justify="left").pack(fill="x", padx=4 if kind == "order" else 0, pady=(0, 4 if kind == "order" else 0))
-        if pair_count and not pairs.winfo_ismapped():
-            pairs.pack(fill="x", padx=12, pady=(8, 0))
-        tk.Frame(self.body, bg="#FFFFFF", height=10).pack()
+                tk.Label(body, text=text, font=(FONT, 8, "bold"), bg=WARN_BG, fg=WARN_INK, anchor="w",
+                         wraplength=inner - 16, justify="left", padx=8, pady=4).pack(fill="x", padx=PAD, pady=(7, 0))
+            elif kind == "order":
+                box = tk.Frame(body, bg=WARN_INK)   # 왼쪽 주황 줄
+                box.pack(fill="x", padx=PAD, pady=(7, 0))
+                pane = tk.Frame(box, bg=WARN_BG)
+                pane.pack(fill="x", padx=(3, 0))
+                # ★ 이름표는 뺐습니다 — 주황 줄이 곧 '이 주문의 메모' 입니다 (작게, 2026-12-08)
+                tk.Label(pane, text=text, font=(FONT, 9), bg=WARN_BG, fg=INK, anchor="w",
+                         wraplength=inner - 20, justify="left").pack(fill="x", padx=8, pady=(4, 5))
+
+        # 3. 수치 — 두 칸씩, 한 줄에 이름(왼쪽)과 값(오른쪽)
+        pairs = [r for r in rest if r[0] == "pair"]
+        if pairs:
+            grid = tk.Frame(body, bg=CARD)
+            grid.pack(fill="x", padx=PAD, pady=(7, 0))
+            grid.columnconfigure(0, weight=1, uniform="fit")
+            grid.columnconfigure(1, weight=1, uniform="fit")
+            for i, (_kind, label, text) in enumerate(pairs):
+                r, c = divmod(i, 2)
+                cell = tk.Frame(grid, bg=CELL)
+                cell.grid(row=r, column=c, sticky="we", padx=(0, 2) if c == 0 else (2, 0), pady=(0 if r == 0 else 4, 0))
+                tk.Label(cell, text=label, font=(FONT, 8), bg=CELL, fg=SOFT, anchor="w").pack(side="left", padx=(7, 0), pady=3)
+                tk.Label(cell, text=text, font=(NUM_FONT, 10, "bold"), bg=CELL, fg=INK, anchor="e").pack(side="right", padx=(0, 7), pady=3)
+
+        # 4. 긴 글 — 늘 같은 것은 아래
+        notes = [r for r in rest if r[0] == "note"]
+        for i, (_kind, label, text) in enumerate(notes):
+            if i == 0 and (pairs or any(r[0] in ("alert", "order") for r in rest)):
+                self._rule(body)
+            tk.Label(body, text=label, font=(FONT, 8, "bold"), bg=CARD, fg=SOFT, anchor="w").pack(fill="x", padx=PAD, pady=(6, 0))
+            tk.Label(body, text=text, font=(FONT, 9), bg=CARD, fg=BODY, anchor="w",
+                     wraplength=inner, justify="left").pack(fill="x", padx=PAD, pady=(0, 0))
+
+        self._gap(body, 8)
         if not self.folded:
-            self.body.pack(fill="x")
+            body.pack(fill="x")
         self.root.update_idletasks()
         self.root.geometry(f"{WIDTH}x{self.root.winfo_reqheight()}")
 
@@ -338,6 +436,7 @@ class MemoWindow:
             pass
         x, y = clamp_place(x, y, WIDTH, h, sw, sh)
         self.root.geometry(f"+{x}+{y}")
+        self._round()
         if self.folded:
             self.folded = False
             self._toggle(save=False)
@@ -367,7 +466,7 @@ class MemoWindow:
                 self.body.pack_forget()
             else:
                 self.body.pack(fill="x")
-        self.fold_btn.config(text=f"{'펴기' if self.folded else '접기'} {FOLD_KEY_NAME}")
+        self.fold_btn.config(bg=SCRP_INK if self.folded else CELL, fg=CARD if self.folded else SOFT)
         self.root.update_idletasks()
         self.root.geometry(f"{WIDTH}x{self.root.winfo_reqheight()}")
         if save:

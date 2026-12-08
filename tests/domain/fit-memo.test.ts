@@ -1,6 +1,6 @@
 // exocad 옆 메모 창에 실어 보내는 것 (2026-12-02)
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FIT_VALUES, fitMemo, hasFitMemo, type FitValues } from '@/server/domain/fit-value';
+import { EMPTY_FIT_VALUES, fitMemo, hasFitMemo, memoProducts, type FitValues } from '@/server/domain/fit-value';
 
 const values = (over: Partial<FitValues> = {}): FitValues => ({ ...EMPTY_FIT_VALUES, ...over });
 const base = { clinicName: '행복치과', orderNote: null, lastChangedAt: null, today: '2026-12-02' };
@@ -47,5 +47,51 @@ describe('창을 띄울 것이 있는가', () => {
     expect(hasFitMemo(fitMemo({ ...base, values: values({ hook: true }) }))).toBe(true);
     expect(hasFitMemo(fitMemo({ ...base, values: values({ note: '메모' }) }))).toBe(true);
     expect(hasFitMemo(fitMemo({ ...base, values: values({ pmma: 0.08 }) }))).toBe(true);
+  });
+});
+
+describe('메모 창에 적는 이 주문의 제품 (2026-12-08)', () => {
+  const NAMES: Record<string, string> = {
+    'implant/abut_zir_scrp': 'Abut+Zir(SCRP)',
+    'implant/abut_zir_cem': 'Abut + Zir(Cementation)',
+    'crown/zirconia': 'Zir-Cr',
+  };
+  const nameOf = (t: string, m: string) => NAMES[`${t}/${m}`] ?? `${t}/${m}`;
+
+  it('★ SCRP 와 Cementation 은 다른 줄입니다', () => {
+    expect(
+      memoProducts(
+        [
+          { toothNumber: 46, typeCode: 'implant', materialCode: 'abut_zir_cem' },
+          { toothNumber: 36, typeCode: 'implant', materialCode: 'abut_zir_scrp' },
+        ],
+        nameOf,
+      ),
+    ).toEqual([
+      { teeth: '36', name: 'Abut+Zir(SCRP)' },
+      { teeth: '46', name: 'Abut + Zir(Cementation)' },
+    ]);
+  });
+
+  it('같은 제품은 한 줄로 묶고 치아 번호순', () => {
+    expect(
+      memoProducts(
+        [
+          { toothNumber: 17, typeCode: 'crown', materialCode: 'zirconia' },
+          { toothNumber: 15, typeCode: 'crown', materialCode: 'zirconia' },
+          { toothNumber: 16, typeCode: 'crown', materialCode: 'zirconia' },
+        ],
+        nameOf,
+      ),
+    ).toEqual([{ teeth: '15, 16, 17', name: 'Zir-Cr' }]);
+  });
+
+  it('한 치아에 같은 제품이 두 번 와도 번호는 한 번', () => {
+    const one = { toothNumber: 36, typeCode: 'crown', materialCode: 'zirconia' };
+    expect(memoProducts([one, one], nameOf)).toEqual([{ teeth: '36', name: 'Zir-Cr' }]);
+  });
+
+  it('제품이 없으면 빈 목록', () => {
+    expect(memoProducts([], nameOf)).toEqual([]);
   });
 });

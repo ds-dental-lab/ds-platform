@@ -293,3 +293,33 @@ export function fitMemo(input: {
 export function hasFitMemo(memo: FitMemo): boolean {
   return memo.numbers.length > 0 || memo.hook || !!memo.implantNote || !!memo.note || !!memo.orderNote;
 }
+
+/**
+ * 메모 창 맨 위에 적는 **이 주문의 제품** (사용자 요청 2026-12-08 — "현재 주문이 SCRP 인지 세멘인지도 보이면").
+ *
+ * ★ 왜 — 임플란트는 조이는 방식(SCRP)과 붙이는 방식(Cementation)이 설계부터 다릅니다(홀 유무).
+ *   exocad 주문서에는 그 구분이 안 실려, 디자이너가 덴플로우 창을 다시 열어 확인했습니다.
+ * ★ 같은 제품은 한 줄로 묶고 치아 번호순으로 적습니다. 이름은 화면의 약칭과 같은 것을 받습니다(nameOf).
+ */
+export interface MemoProduct {
+  /** '36, 37' */
+  teeth: string;
+  /** 'Abut+Zir(SCRP)' */
+  name: string;
+}
+
+export function memoProducts(
+  items: { toothNumber: number; typeCode: string; materialCode: string }[],
+  nameOf: (typeCode: string, materialCode: string) => string,
+): MemoProduct[] {
+  const groups: { name: string; teeth: number[] }[] = [];
+
+  for (const item of [...items].sort((a, b) => a.toothNumber - b.toothNumber)) {
+    const name = nameOf(item.typeCode, item.materialCode);
+    const group = groups.find((g) => g.name === name);
+    if (!group) groups.push({ name, teeth: [item.toothNumber] });
+    else if (!group.teeth.includes(item.toothNumber)) group.teeth.push(item.toothNumber);
+  }
+
+  return groups.map((g) => ({ teeth: g.teeth.join(', '), name: g.name }));
+}
