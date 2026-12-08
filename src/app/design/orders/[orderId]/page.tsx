@@ -21,6 +21,7 @@ import { getHolidayMap } from '@/server/repositories/holiday';
 import { todayInKst } from '@/server/domain/week';
 import { canUploadDesignFile, canPrintWorkOrder } from '@/server/domain/order-status';
 import WorkOrderButton from '@/components/order/WorkOrderButton';
+import { canPrintCaseLabel } from '@/server/domain/case-label';
 import ExocadSendButton from '@/components/order/ExocadSendButton';
 import AutoPrintSendButton from '@/components/order/AutoPrintSendButton';
 import { getLastExocadExport } from '@/server/repositories/exocad';
@@ -259,6 +260,14 @@ export default async function DesignOrderDetailPage({ params }: OrderDetailPageP
         <>
           {canPrintWorkOrder(order.roles) ? (
             <WorkOrderButton href={`/design/orders/${order.id}/work-order`} />
+          ) : null}
+          {/* ★ 보철 케이스에 붙이는 라벨 — 센터가 뽑습니다 (2026-12-08) */}
+          {canPrintCaseLabel(order.roles) ? (
+            <WorkOrderButton
+              href={`/design/orders/${order.id}/label`}
+              label="케이스 라벨"
+              title="보철 케이스에 붙이는 라벨 인쇄창을 바로 엽니다"
+            />
           ) : null}
           {/*
             ★ exocad 로 보내기 (2026-09-09, 설계서 exocad-연동-설계서.md v2).

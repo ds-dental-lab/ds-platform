@@ -32,7 +32,16 @@ import { useRef, useState } from 'react';
 /** 그림이 다 앉을 때까지 — 치식도가 반만 그려진 채로 뜨면 안 됩니다 */
 const SETTLE_MS = 350;
 
-export default function WorkOrderButton({ href }: { href: string }) {
+export default function WorkOrderButton({
+  href,
+  label = '기공의뢰서',
+  title = '기공의뢰서 인쇄창을 바로 엽니다',
+}: {
+  href: string;
+  /** 단추 글자. 케이스 라벨도 이 단추를 씁니다 (2026-12-08) — 인쇄하는 방식이 같습니다 */
+  label?: string;
+  title?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,7 +116,7 @@ export default function WorkOrderButton({ href }: { href: string }) {
       type="button"
       onClick={print}
       disabled={busy}
-      title="기공의뢰서 인쇄창을 바로 엽니다"
+      title={title}
       className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#BFD5F5] bg-[#F2F7FE] px-2.5 text-[13px] font-bold text-[#1279E8] hover:bg-[#E7EEFA] disabled:opacity-60"
     >
       <svg
@@ -125,7 +134,7 @@ export default function WorkOrderButton({ href }: { href: string }) {
         <path d="M6 15H4v-5h12v5h-2" />
         <path d="M6 13h8v5H6z" />
       </svg>
-      {busy ? '여는 중…' : '기공의뢰서'}
+      {busy ? '여는 중…' : label}
     </button>
   );
 }
