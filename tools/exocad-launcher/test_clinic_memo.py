@@ -93,6 +93,60 @@ class Sections(unittest.TestCase):
         self.assertEqual(clinic_memo.sections(memo), [("note", "치과 메모", "메모만")])
 
 
+class CaseOfTitle(unittest.TestCase):
+    """exocad 를 여러 개 켰을 때 — 앞에 온 창의 제목으로 케이스를 가립니다 (2026-12-08)"""
+
+    def test_cad_title(self):
+        t = "홍길동, 2026-12-08_홍길동 - exocad DentalCAD 3.2 Elefsina 9036 [DentalCAD-Version 3.2 Engine build 9036]"
+        self.assertEqual(clinic_memo.case_of_title(t), "2026-12-08_홍길동")
+
+    def test_comma_in_patient_name(self):
+        t = "홍, 길동, 2026-12-08_홍_길동 - exocad DentalCAD 3.2"
+        self.assertEqual(clinic_memo.case_of_title(t), "2026-12-08_홍_길동")
+
+    def test_other_windows_are_none(self):
+        # 목록·대화상자·브라우저 — 보던 메모를 그대로 둡니다
+        self.assertIsNone(clinic_memo.case_of_title("exocad DentalDB 3.2 Elefsina 9036 [Version 3.2]"))
+        self.assertIsNone(clinic_memo.case_of_title("저장"))
+        self.assertIsNone(clinic_memo.case_of_title(""))
+
+
+class RememberCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        os.environ["DENFLOW_MEMO_DIR"] = self.dir.name
+
+    def tearDown(self):
+        os.environ.pop("DENFLOW_MEMO_DIR", None)
+        self.dir.cleanup()
+
+    def test_each_case_keeps_its_own_memo(self):
+        other = {**ORDER, "patientName": "김철수", "orderNo": "ORD-261208-001",
+                 "products": [{"teeth": "46", "name": "Abut + Zir(Cementation)"}]}
+        self.assertTrue(clinic_memo.remember_case(ORDER, "2026-12-08_홍길동"))
+        self.assertTrue(clinic_memo.remember_case(other, "2026-12-08_김철수"))
+        a = json.loads(clinic_memo.case_path("2026-12-08_홍길동").read_text(encoding="utf-8"))
+        b = json.loads(clinic_memo.case_path("2026-12-08_김철수").read_text(encoding="utf-8"))
+        self.assertEqual((a["patient"], b["patient"]), ("홍길동", "김철수"))
+        self.assertEqual(b["products"][0]["name"], "Abut + Zir(Cementation)")
+
+    def test_nothing_to_show_removes_stale_memo(self):
+        # ★ 같은 폴더로 다시 보냈는데 이번에는 적을 것이 없으면, 옛 메모가 남아 뜨면 안 됩니다
+        clinic_memo.remember_case(ORDER, "2026-12-08_홍길동")
+        self.assertFalse(clinic_memo.remember_case({**ORDER, "memo": None, "products": []}, "2026-12-08_홍길동"))
+        self.assertFalse(clinic_memo.case_path("2026-12-08_홍길동").exists())
+
+    def test_old_cases_are_forgotten(self):
+        clinic_memo.remember_case(ORDER, "2026-11-01_옛날")
+        clinic_memo.remember_case(ORDER, "2026-12-08_오늘")
+        old = clinic_memo.case_path("2026-11-01_옛날")
+        long_ago = old.stat().st_mtime - (clinic_memo.CASE_KEEP_DAYS + 1) * 86400
+        os.utime(old, (long_ago, long_ago))
+        self.assertEqual(clinic_memo.forget_old_cases(), 1)
+        self.assertFalse(old.exists())
+        self.assertTrue(clinic_memo.case_path("2026-12-08_오늘").exists())
+
+
 class Place(unittest.TestCase):
     def test_off_screen_place_comes_back(self):
         # 모니터를 빼서 기억한 자리가 화면 밖이 됐을 때

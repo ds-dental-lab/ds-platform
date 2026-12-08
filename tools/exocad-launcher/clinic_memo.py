@@ -22,8 +22,13 @@ r"""exocad 옆에 늘 떠 있는 **치과 메모 창** (2026-12-02).
   그래서 적어 둔 메모가 없는 치과의 주문에도 창은 뜹니다(제품 한 줄).
 ★ 모양 (사용자 2026-12-08 — "너무 투박해 보이네") — 어두운 판, 둥근 모서리, 수치는 칸으로.
   exocad 화면 위에 얹히는 것이라 흰 창보다 눈에 덜 걸립니다.
-★ 덴플로우에서 버튼으로 보낸 주문의 메모만 압니다. exocad 안에서 다른 케이스로 넘어가도 창은 따라가지
-  않습니다 — 그래서 창 머리에 **환자와 주문번호**를 늘 적어 둡니다(지금 보는 케이스와 다르면 눈에 띄게).
+★ 덴플로우에서 버튼으로 보낸 주문의 메모만 압니다.
+★★ **exocad 를 여러 개 켜면 앞에 온 케이스의 메모로 바뀝니다** (사용자 2026-12-08 — "탭이 바뀔 때마다 적용은 안 되네").
+    - exocad CAD 창의 제목이 '<환자>, <폴더 이름> - exocad DentalCAD …' 입니다. 폴더 이름은 런처가 지은 것이라
+      런처가 케이스마다 메모를 **폴더 이름으로** 적어 두고(cases/), 창은 앞에 온 창의 제목을 보고 골라 띄웁니다.
+    - **메모를 모르는 케이스가 앞에 오면 창을 감춥니다.** 다른 환자의 메모를 띄워 두는 것이 가장 나쁩니다.
+      (덴플로우로 안 보낸 케이스, 이 기능 전에 보낸 케이스가 그렇습니다 — 다시 보내면 생깁니다)
+    - 창 머리에 **환자와 주문번호**를 늘 적어 둡니다 — 지금 보는 케이스와 맞는지 눈으로도 가릴 수 있게.
 """
 from __future__ import annotations
 
@@ -45,6 +50,14 @@ WATCH_MS = 1500
 EXOCAD_MS = 20_000
 #: exocad 프로그램 이름 — 목록(DentalDB)과 CAD 둘 중 하나라도 켜져 있으면 작업 중입니다
 EXOCAD_EXES = ("DentalCADApp.exe", "DentalDB.exe")
+
+#: 앞에 온 exocad 케이스를 살피는 간격(ms)
+CASE_MS = 600
+#: 케이스별 메모를 두는 날수 — 지난 것은 창이 뜰 때 지웁니다 (환자 이름이 든 파일입니다)
+CASE_KEEP_DAYS = 14
+#: CAD 창 제목에서 케이스를 가르는 글 — '<환자>, <폴더> - exocad DentalCAD 3.2 …'
+CAD_TITLE_MARK = " - exocad DentalCAD"
+CAD_EXE = "DentalCADApp.exe"
 
 #: 접고 펴는 글쇠 — Q (사용자 2026-12-02 "q 로 하자")
 FOLD_KEY = 0x51
@@ -84,6 +97,34 @@ def state_dir() -> Path:
 
 def memo_path() -> Path:
     return state_dir() / "clinic_memo.json"
+
+
+def cases_dir() -> Path:
+    return state_dir() / "clinic_memo_cases"
+
+
+def case_path(folder: str) -> Path:
+    """케이스 폴더 이름 → 그 케이스의 메모 파일. 폴더 이름은 런처가 이미 파일에 쓸 수 있게 고친 것입니다"""
+    safe = "".join("_" if c in '\\/:*?"<>|' else c for c in folder).strip() or "_"
+    return cases_dir() / f"{safe}.json"
+
+
+def case_of_title(title: str) -> str | None:
+    """
+    exocad CAD 창의 제목 → 케이스 폴더 이름. CAD 창이 아니면 None.
+
+        '홍길동, 2026-12-08_홍길동 - exocad DentalCAD 3.2 Elefsina …'  →  '2026-12-08_홍길동'
+
+    ★ 환자 이름에 쉼표가 있어도 되게 **마지막 ', '** 뒤를 폴더로 봅니다 (폴더 이름에는 ', ' 가 안 생깁니다 —
+      런처가 '날짜_이름' 으로 짓습니다).
+    ★ 대화상자·저장 창처럼 제목이 다른 창은 None — 그때는 보던 메모를 그대로 둡니다.
+    """
+    at = title.find(CAD_TITLE_MARK)
+    if at <= 0:
+        return None
+    head = title[:at]
+    folder = head.rsplit(", ", 1)[-1].strip()
+    return folder or None
 
 
 def place_path() -> Path:
@@ -197,6 +238,19 @@ def _key_down(vk: int) -> bool:
     return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 
 
+def _front_title() -> str:
+    """지금 맨 앞에 있는 창의 제목 — 못 알아내면 빈 글"""
+    import ctypes  # noqa: PLC0415
+
+    user32 = ctypes.windll.user32
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return ""
+    buf = ctypes.create_unicode_buffer(600)
+    user32.GetWindowTextW(hwnd, buf, len(buf))
+    return buf.value
+
+
 def _front_exe() -> str:
     """지금 맨 앞에 있는 창의 프로그램 이름 — 못 알아내면 빈 글"""
     import ctypes  # noqa: PLC0415
@@ -238,6 +292,40 @@ def write_memo(data: dict) -> bool:
         return False
 
 
+def remember_case(data: dict, folder: str) -> bool:
+    """
+    런처가 케이스 폴더 이름을 정한 뒤 부릅니다 — 그 케이스의 메모를 폴더 이름으로 적어 둡니다.
+
+    ★ 보여 줄 것이 없는 케이스는 **'없음' 이라고 적습니다**(파일을 안 두는 것이 아니라). 창이 '모르는 케이스' 와
+      '아는데 적어 둔 것이 없는 케이스' 를 가르지 않아도 되게 — 둘 다 감춥니다. 다만 옛 메모가 남아 있으면 지웁니다.
+    """
+    memo = memo_of(data)
+    path = case_path(folder)
+    try:
+        if memo is None:
+            path.unlink(missing_ok=True)
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({**memo, "folder": folder, "at": time.time()}, ensure_ascii=False), encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def forget_old_cases(now: float | None = None) -> int:
+    """오래된 케이스 메모를 지웁니다 — 환자 이름이 든 파일이라 쌓아 두지 않습니다. 돌려주는 것: 지운 수"""
+    limit = (time.time() if now is None else now) - CASE_KEEP_DAYS * 86400
+    gone = 0
+    try:
+        for f in cases_dir().glob("*.json"):
+            if f.stat().st_mtime < limit:
+                f.unlink(missing_ok=True)
+                gone += 1
+    except OSError:
+        pass
+    return gone
+
+
 def show_for(data: dict) -> bool:
     """런처가 주문 정보를 받은 뒤 부릅니다 — 메모를 적고, 창이 없으면 띄웁니다. 돌려주는 것: 띄울 것이 있었는가"""
     if not write_memo(data):
@@ -277,7 +365,9 @@ class MemoWindow:
         self.root.attributes("-topmost", True)
         self.root.configure(bg=EDGE)
         self.folded = False
-        self.hidden = False
+        self.hidden = False     # 사람이 ✕ 로 숨김
+        self.unknown = False    # 앞에 온 케이스의 메모를 몰라서 감춤
+        self.case = ""          # 지금 띄운 메모의 케이스 폴더 이름
         self.mtime = 0.0
         self.seen_exocad = False
         self.auto_close = auto_close
@@ -289,6 +379,8 @@ class MemoWindow:
         self._place()
         self.root.after(WATCH_MS, self._watch)
         self.root.after(KEY_MS, self._watch_key)
+        self.root.after(CASE_MS, self._watch_case)
+        forget_old_cases()
         if auto_close:
             self.root.after(EXOCAD_MS, self._check_exocad)
 
@@ -423,7 +515,43 @@ class MemoWindow:
         except (OSError, ValueError):
             return False
         self._render(memo)
+        self.case = ""  # 방금 보낸 주문 — 폴더 이름은 곧 런처가 적습니다. 앞에 온 CAD 창이 생기면 그때 맞춥니다
         return True
+
+    def _show_now(self) -> None:
+        """보여야 하는지 다시 따져 창을 내놓거나 감춥니다 — 사람이 숨겼거나, 모르는 케이스면 감춥니다"""
+        want = not self.hidden and not self.unknown
+        showing = self.root.state() != "withdrawn"
+        if want and not showing:
+            self.root.deiconify()
+            self.root.attributes("-topmost", True)
+            self._round()
+        elif not want and showing:
+            self.root.withdraw()
+
+    def _watch_case(self) -> None:
+        """
+        앞에 온 exocad CAD 창이 어느 케이스인지 보고 메모를 맞춥니다.
+
+        ★ CAD 창이 아닌 것이 앞에 있으면(브라우저·목록·대화상자) 아무것도 안 바꿉니다.
+        ★ 모르는 케이스면 감춥니다 — 다른 환자의 메모가 떠 있으면 안 됩니다.
+        """
+        try:
+            if _front_exe().lower() == CAD_EXE.lower():
+                case = case_of_title(_front_title())
+                if case and case != self.case:
+                    try:
+                        memo = json.loads(case_path(case).read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        memo = None
+                    self.case = case
+                    self.unknown = memo is None
+                    if memo is not None:
+                        self._render(memo)
+                    self._show_now()
+        except Exception:  # noqa: BLE001 — 살피기가 창을 죽이면 안 됩니다
+            pass
+        self.root.after(CASE_MS, self._watch_case)
 
     # -- 자리
     def _place(self) -> None:
@@ -471,9 +599,7 @@ class MemoWindow:
     def _unhide(self) -> None:
         """숨긴 창을 다시 — 펼친 채로 나옵니다 (보려고 부른 것이니까)"""
         self.hidden = False
-        self.root.deiconify()
-        self.root.attributes("-topmost", True)
-        self._round()
+        self._show_now()
         if self.folded:
             self._toggle()
 
@@ -522,8 +648,11 @@ class MemoWindow:
             return
         if m != self.mtime:
             self._load()
+            self.unknown = False
             if self.hidden:
                 self._unhide()  # 새 주문입니다 — 숨겨 둔 창도 다시 나옵니다
+            else:
+                self._show_now()
             self.root.attributes("-topmost", True)
         self.root.after(WATCH_MS, self._watch)
 

@@ -720,6 +720,14 @@ class Job:
             folder_name = folder.name
             self.note(f"★ exocad 가 원래 폴더를 잡고 있어 {folder_name} 로 만듭니다. 케이스를 닫고 다시 보내면 원래 이름으로 갑니다")
             folder.mkdir(parents=True)
+        # ★ 이 케이스의 메모를 폴더 이름으로도 적어 둡니다 (2026-12-08 — exocad 를 여러 개 켰을 때
+        #   앞에 온 케이스에 맞춰 메모 창이 바뀌게. exocad 창 제목에 폴더 이름이 들어 있습니다).
+        try:
+            import clinic_memo  # noqa: PLC0415
+
+            clinic_memo.remember_case(data, folder_name)
+        except Exception as e:  # noqa: BLE001 — 메모 때문에 주문 보내기가 멈추면 안 됩니다
+            self.log.warning("케이스별 메모를 못 적었습니다: %s", e)
         # ★ 깎은 쪽이 어느 악인지 — 'Preparation / Antagonist' 로만 오는 스캐너용
         jaw = working_jaw([t["number"] for t in data["teeth"]])
         scan_abutment = False
