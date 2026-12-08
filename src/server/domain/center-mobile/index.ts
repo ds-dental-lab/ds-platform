@@ -22,10 +22,15 @@ export interface CenterCounts {
   signups: number;
   /** 안 읽은 대화 — 전원이 봅니다 (디자이너도 치과와 대화합니다) */
   chats: number;
+  /**
+   * FlowTemp — 멈춘 것·도는 것 (사용자 요청 2026-12-08, "센터 핸드폰으로도 FlowTemp 볼 수 있게").
+   * ★ 관리자만 셉니다. 못 읽었으면 null — '멈춘 것 없음' 으로 보이면 안 됩니다.
+   */
+  flow?: { trouble: number; running: number } | null;
 }
 
 export interface CenterCard {
-  key: 'contacts' | 'signups' | 'chats' | 'orders';
+  key: 'contacts' | 'signups' | 'flowtemp' | 'chats' | 'orders';
   title: string;
   hint: string;
   href: string;
@@ -61,6 +66,21 @@ export function centerCards(counts: CenterCounts, manager: boolean): CenterCard[
   }
 
   /*
+    ★ FlowTemp 는 관리자만 (PC 메뉴와 같은 규칙 — 직원에게는 주소도 안 열립니다).
+      숫자는 **멈춘 것**입니다. 도는 것은 기다리면 되지만 멈춘 것은 누가 손을 써야 합니다.
+    ★ flow 를 아예 안 넘기면 카드가 없습니다 (디자이너·옛 호출).
+  */
+  if (manager && counts.flow !== undefined) {
+    cards.push({
+      key: 'flowtemp',
+      title: 'FlowTemp',
+      hint: flowHint(counts.flow),
+      href: '/m/flowtemp',
+      count: counts.flow ? counts.flow.trouble : null,
+    });
+  }
+
+  /*
     ★ 대화는 전원 — 승인·문의는 관리자 일이지만 치과가 말을 걸면 담당
       디자이너가 답해야 합니다 (사용자 요청 2026-09-06 — "카톡처럼").
       안 읽은 게 있으면 숫자가 붙고, 주문 찾기보다 위입니다 — 기다리는
@@ -83,6 +103,17 @@ export function centerCards(counts: CenterCounts, manager: boolean): CenterCard[
   });
 
   return cards;
+}
+
+/** FlowTemp 카드의 한 줄 */
+export function flowHint(flow: { trouble: number; running: number } | null): string {
+  if (!flow) return '지금은 읽지 못했습니다 — 눌러서 다시 봅니다';
+  if (flow.trouble > 0) {
+    return flow.running > 0
+      ? `멈춘 임시치아가 있습니다 · 도는 것 ${flow.running}건`
+      : '멈춘 임시치아가 있습니다';
+  }
+  return flow.running > 0 ? `임시치아 ${flow.running}건이 돌고 있습니다` : '지금 도는 임시치아가 없습니다';
 }
 
 // ---------- 주문 찾기 ----------

@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { requireManagerSector } from '@/server/policies/session';
 import { flowBoard, FLOW_BOARD_DAYS } from '@/server/repositories/flowtemp-board';
 import { listDevices } from '@/server/repositories/device-health';
-import { deviceRole, deviceState, stateLabel, CREDITS_LOW, type DeviceState } from '@/server/domain/device-health';
+import { deviceRole, deviceState, stateLabel } from '@/server/domain/device-health';
 import {
   clinicTally,
   creditsTone,
@@ -28,66 +28,14 @@ import {
   minutesLabel,
   sortFlow,
   tickSeconds,
-  type CreditsTone,
-  type FlowHand,
   type FlowView,
 } from '@/server/domain/flowtemp-board';
-import type { BoardTone } from '@/server/domain/auto-print';
 import TickRefresh from '@/components/layout/TickRefresh';
 import FlowTempTabs from '@/components/flowtemp/FlowTempTabs';
 import FlowRowActions from '@/components/flowtemp/FlowRowActions';
+import { CHIP, HAND, CREDIT, DOT, clock, ago } from '@/components/flowtemp/look';
 
 export const dynamic = 'force-dynamic';
-
-const CHIP: Record<BoardTone, { bg: string; ink: string }> = {
-  error: { bg: '#FDECEA', ink: '#A32F2F' },
-  action: { bg: '#FFF6E5', ink: '#8A5A12' },
-  delay: { bg: '#FFF6E5', ink: '#8A5A12' },
-  progress: { bg: '#EAF2FE', ink: '#1257B8' },
-  done: { bg: '#E7F5EE', ink: '#0E6B49' },
-  info: { bg: '#F2F4F7', ink: '#5B6577' },
-};
-
-const HAND: Record<FlowHand, { bg: string; ink: string; label: string }> = {
-  치과: { bg: '#FFF6E5', ink: '#8A5A12', label: '치과가 할 일' },
-  센터: { bg: '#FDECEA', ink: '#A32F2F', label: '센터가 할 일' },
-  기계: { bg: '#F2F4F7', ink: '#5B6577', label: '스스로 다시 합니다' },
-};
-
-const CREDIT: Record<CreditsTone, { ink: string; note: string }> = {
-  unknown: { ink: '#5B6577', note: '다음 내보내기 뒤에 숫자가 나옵니다' },
-  ok: { ink: '#1A2130', note: `${CREDITS_LOW}건 이하가 되면 알림이 옵니다` },
-  low: { ink: '#A32F2F', note: '곧 떨어집니다 — 요금제에서 채워 주세요' },
-  empty: { ink: '#A32F2F', note: '다 떨어졌습니다 — 다음 주문부터 멈춥니다' },
-};
-
-const DOT: Record<DeviceState, string> = {
-  offline: '#D64545',
-  warn: '#E09A1B',
-  ok: '#12855B',
-  resting: '#B6BECC',
-  legacy: '#B6BECC',
-};
-
-function clock(iso: string): string {
-  return new Intl.DateTimeFormat('ko-KR', {
-    timeZone: 'Asia/Seoul',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(iso));
-}
-
-function ago(iso: string | null, now: number): string {
-  if (!iso) return '소식 없음';
-  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (s < 90) return '방금';
-  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
-  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
-  return `${Math.floor(s / 86400)}일 전`;
-}
 
 function Tile({ label, value, note, ink = '#1A2130' }: { label: string; value: string; note: string; ink?: string }) {
   return (

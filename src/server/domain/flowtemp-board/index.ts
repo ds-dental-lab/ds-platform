@@ -145,6 +145,18 @@ export function flowView(row: FlowJob, now: number): FlowView {
   return { ...row, bucket: flowBucket(row), hand: flowHand(row), board: boardRow(row.job, now), spans: flowSpans(row) };
 }
 
+/** 폰 홈 카드에 적을 수 — 멈춘 것·도는 것 (2026-12-08) */
+export function flowCounts(rows: FlowJob[]): { trouble: number; running: number } {
+  let trouble = 0;
+  let running = 0;
+  for (const row of rows) {
+    const bucket = flowBucket(row);
+    if (bucket === 'trouble') trouble += 1;
+    else if (bucket === 'running') running += 1;
+  }
+  return { trouble, running };
+}
+
 /** 묶음 안의 순서 — 멈춘 것·도는 것은 오래된 것부터(먼저 봐야 할 것), 끝난 것·닫힌 것은 새것부터 */
 export function sortFlow(rows: FlowView[]): FlowView[] {
   const t = (r: FlowView) => new Date(r.job.finishedAt ?? r.createdAt).getTime();

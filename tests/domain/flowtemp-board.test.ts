@@ -5,6 +5,7 @@ import {
   clinicTally,
   creditsTone,
   flowBucket,
+  flowCounts,
   flowList,
   flowResult,
   parseShow,
@@ -232,5 +233,23 @@ describe('목록에서 지우기 (사용자 2026-12-02)', () => {
   it('★ 도는 것·멈춘 것은 못 지웁니다 — 손써야 할 건이 사라지면 아무도 모릅니다', () => {
     expect(canHideFlow({ bucket: 'running' })).toBe(false);
     expect(canHideFlow({ bucket: 'trouble' })).toBe(false);
+  });
+});
+
+describe('폰 홈 카드에 적을 수', () => {
+  it('멈춘 것·도는 것만 센다 — 끝난 것·닫힌 것은 안 센다', () => {
+    expect(
+      flowCounts([
+        row({}, { designStage: 'stalled' }),
+        row({}, { step: 'printing', percent: 40 }),
+        row({}, { designStage: 'analyzing' }),
+        row({}, { step: 'done' }),
+        row({ orderStatus: 'cancelled' }, { designStage: 'stalled' }),
+      ]),
+    ).toEqual({ trouble: 1, running: 2 });
+  });
+
+  it('없으면 0·0', () => {
+    expect(flowCounts([])).toEqual({ trouble: 0, running: 0 });
   });
 });

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   centerCards,
+  flowHint,
   matchesOrder,
   teethLine,
   itemLine,
@@ -37,6 +38,66 @@ describe('홈 카드', () => {
     expect(centerCards({ contacts: 1, signups: 0, chats: 0 }, true)[0].hint).toContain('전화');
     expect(centerCards({ contacts: 0, signups: 0, chats: 0 }, true)[0].hint).toContain('없습니다');
     expect(centerCards({ contacts: 0, signups: 0, chats: 2 }, false)[0].hint).toContain('기다리는');
+  });
+});
+
+// ---------------------------------------------------------
+// FlowTemp 카드 (사용자 요청 2026-12-08 — "센터 핸드폰으로도 FlowTemp 볼 수 있게")
+// ---------------------------------------------------------
+describe('FlowTemp 카드', () => {
+  const base = { contacts: 0, signups: 0, chats: 0 };
+
+  it('관리자에게는 승인 다음, 대화 앞에 선다', () => {
+    const cards = centerCards({ ...base, flow: { trouble: 1, running: 2 } }, true);
+    expect(cards.map((c) => c.key)).toEqual(['contacts', 'signups', 'flowtemp', 'chats', 'orders']);
+    expect(cards[2].href).toBe('/m/flowtemp');
+  });
+
+  it('★ 숫자는 멈춘 것 — 도는 것은 숫자로 안 올린다', () => {
+    expect(centerCards({ ...base, flow: { trouble: 0, running: 3 } }, true)[2].count).toBe(0);
+    expect(centerCards({ ...base, flow: { trouble: 2, running: 3 } }, true)[2].count).toBe(2);
+  });
+
+  it('★ 디자이너에게는 없다 — PC 메뉴와 같은 규칙', () => {
+    const cards = centerCards({ ...base, flow: { trouble: 5, running: 5 } }, false);
+    expect(cards.map((c) => c.key)).toEqual(['chats', 'orders']);
+  });
+
+  it('★ 못 읽었으면 숫자 없이 선다 — 0 으로 보이면 멈춘 게 없는 줄 안다', () => {
+    const card = centerCards({ ...base, flow: null }, true)[2];
+    expect(card.key).toBe('flowtemp');
+    expect(card.count).toBeNull();
+    expect(card.hint).toContain('읽지 못했습니다');
+  });
+
+  it('한 줄 말', () => {
+    expect(flowHint({ trouble: 1, running: 0 })).toBe('멈춘 임시치아가 있습니다');
+    expect(flowHint({ trouble: 1, running: 2 })).toContain('도는 것 2건');
+    expect(flowHint({ trouble: 0, running: 2 })).toContain('2건이 돌고');
+    expect(flowHint({ trouble: 0, running: 0 })).toContain('없습니다');
+  });
+});
+
+describe('폰 FlowTemp 화면', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { readFileSync } = require('node:fs') as typeof import('node:fs');
+  const page = readFileSync('src/app/(mobile)/m/flowtemp/page.tsx', 'utf8');
+
+  it('★ 관리자만 연다', () => {
+    expect(page).toContain("requireManagerSector('design_center')");
+  });
+
+  it('★ 보기만 — 지우기·파일 받기 단추를 싣지 않는다', () => {
+    expect(page).not.toContain('FlowRowActions');
+  });
+
+  it('주문을 누르면 폰 주문 화면으로 간다 (PC 화면이 아니라)', () => {
+    expect(page).toContain('href={`/m/orders/${r.orderId}`}');
+  });
+
+  it('색과 때 적는 법은 PC 화면과 한 곳에서 가져온다', () => {
+    const pc = readFileSync('src/app/design/flowtemp/page.tsx', 'utf8');
+    for (const src of [page, pc]) expect(src).toContain("from '@/components/flowtemp/look'");
   });
 });
 
