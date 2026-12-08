@@ -12,7 +12,9 @@ r"""exocad 옆에 늘 떠 있는 **치과 메모 창** (2026-12-02).
 ★ 런처는 주문을 보내고 곧 꺼지는 프로그램이라, 이 창은 **따로 사는 프로그램**입니다.
     - 런처가 메모를 파일(clinic_memo.json)에 적고 이 창을 띄웁니다.
     - 이미 떠 있으면 새로 안 띄웁니다 — 떠 있는 창이 파일이 바뀐 것을 보고 내용을 바꿉니다.
-    - exocad(목록·CAD)를 다 닫으면 이 창도 닫힙니다. ✕ 로 먼저 닫아도 됩니다.
+    - exocad(목록·CAD)를 다 닫으면 이 창도 닫힙니다.
+    - ✕ 는 **끄는 것이 아니라 숨기는 것**입니다 (사용자 2026-12-08 — "끄게 되면 q 눌러도 다시 안 생기네").
+      숨긴 뒤 Q 를 누르면 다시 나옵니다. 다음 주문을 보내도 다시 나옵니다.
 ★ 끌어서 옮긴 자리를 기억합니다. 접으면 치과 이름 한 줄만 남습니다.
 ★ **Q 를 누르면 접고 폅니다** (사용자 2026-12-02). exocad 가 앞에 있을 때만 듣습니다.
 ★ **맨 위에 이 주문의 제품**을 적습니다 (사용자 2026-12-08 — "현재 주문이 SCRP 인지 세멘인지도 보이면").
@@ -275,6 +277,7 @@ class MemoWindow:
         self.root.attributes("-topmost", True)
         self.root.configure(bg=EDGE)
         self.folded = False
+        self.hidden = False
         self.mtime = 0.0
         self.seen_exocad = False
         self.auto_close = auto_close
@@ -316,7 +319,7 @@ class MemoWindow:
         self.head.columnconfigure(0, weight=1)
 
         self.fold_btn.bind("<Button-1>", lambda _e: self._toggle())
-        close.bind("<Button-1>", lambda _e: self._quit())
+        close.bind("<Button-1>", lambda _e: self._hide())
         close.bind("<Enter>", lambda _e: close.config(fg=INK))
         close.bind("<Leave>", lambda _e: close.config(fg=SOFT))
         for w in (self.head, self.title, self.sub):
@@ -459,6 +462,21 @@ class MemoWindow:
         self._drag = None
         self._save_place()
 
+    def _hide(self) -> None:
+        """✕ — 숨기기만 합니다. 프로그램은 살아서 Q 와 다음 주문을 기다립니다"""
+        self._save_place()
+        self.hidden = True
+        self.root.withdraw()
+
+    def _unhide(self) -> None:
+        """숨긴 창을 다시 — 펼친 채로 나옵니다 (보려고 부른 것이니까)"""
+        self.hidden = False
+        self.root.deiconify()
+        self.root.attributes("-topmost", True)
+        self._round()
+        if self.folded:
+            self._toggle()
+
     def _toggle(self, save: bool = True) -> None:
         self.folded = not self.folded
         if self.body is not None:
@@ -486,7 +504,10 @@ class MemoWindow:
             if down and not self._key_was_down:
                 mods = any(_key_down(k) for k in MODIFIER_KEYS)
                 if fold_pressed(self._key_was_down, down, mods, _front_exe()):
-                    self._toggle()
+                    if self.hidden:
+                        self._unhide()
+                    else:
+                        self._toggle()
             self._key_was_down = down
         except Exception:  # noqa: BLE001 — 글쇠 살피기가 창을 죽이면 안 됩니다
             pass
@@ -501,6 +522,8 @@ class MemoWindow:
             return
         if m != self.mtime:
             self._load()
+            if self.hidden:
+                self._unhide()  # 새 주문입니다 — 숨겨 둔 창도 다시 나옵니다
             self.root.attributes("-topmost", True)
         self.root.after(WATCH_MS, self._watch)
 
