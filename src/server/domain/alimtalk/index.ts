@@ -160,3 +160,25 @@ export function eventFor(from: OrderStatus | null, to: OrderStatus): AlimtalkEve
 
   return null;
 }
+
+/**
+ * 이 알림톡을 받을 조직. 보낼 곳이 없으면 null.
+ *
+ * ★★ **자사 제작의 제작 의뢰는 안 보냅니다** (사용자 2026-12-08 — "자사제작 누를 때 알림톡이 오네, 낭비 같다").
+ *   자사 제작이면 디자인센터가 기공소 자리를 겸합니다. 제작 의뢰는 센터가 누르고 기공소가 받는 것이라,
+ *   그대로 두면 **방금 누른 센터가 자기 폰으로 받습니다** — 한 통마다 돈이 나가는데 새로 알게 되는 것이 없습니다.
+ * ★ 다른 사건은 그대로입니다. 접수·리메이크·리페어는 치과가 일으켜 센터가 받고, 재스캔은 치과가 받습니다.
+ */
+export function alimtalkOrgFor(
+  event: AlimtalkEvent,
+  order: { clinicOrgId: string | null; designOrgId: string | null; labOrgId: string | null },
+): string | null {
+  const audience = ALIMTALK_RULES[event].audience;
+  if (audience === 'applicant') return null; // 신청자는 조직이 없습니다
+  if (audience === 'clinic') return order.clinicOrgId;
+  if (audience === 'design_center') return order.designOrgId;
+
+  // 기공소가 받는 것 — 자사 제작이면 보낸 쪽과 받는 쪽이 같은 조직입니다
+  if (order.labOrgId && order.labOrgId === order.designOrgId) return null;
+  return order.labOrgId;
+}

@@ -148,3 +148,33 @@ describe('formatTeeth — 알림톡 #{치식} (2026-09-11)', () => {
     expect(formatTeeth([null, undefined])).toBe('-');
   });
 });
+
+describe('누가 받는가 — 자사 제작 (2026-12-08)', async () => {
+  const { alimtalkOrgFor } = await import('@/server/domain/alimtalk');
+  const outside = { clinicOrgId: 'clinic', designOrgId: 'center', labOrgId: 'lab' };
+  const inHouse = { clinicOrgId: 'clinic', designOrgId: 'center', labOrgId: 'center' };
+
+  it('★ 자사 제작의 제작 의뢰는 안 보냅니다 — 누른 센터가 자기 폰으로 받게 됩니다', () => {
+    expect(alimtalkOrgFor('production_requested', inHouse)).toBeNull();
+  });
+
+  it('다른 기공소에 맡기면 그 기공소가 받습니다', () => {
+    expect(alimtalkOrgFor('production_requested', outside)).toBe('lab');
+  });
+
+  it('기공소가 아직 없으면 보낼 곳이 없습니다', () => {
+    expect(alimtalkOrgFor('production_requested', { ...outside, labOrgId: null })).toBeNull();
+  });
+
+  it('★ 자사 제작이어도 다른 사건은 그대로 갑니다', () => {
+    expect(alimtalkOrgFor('order_received', inHouse)).toBe('center');
+    expect(alimtalkOrgFor('remake_received', inHouse)).toBe('center');
+    expect(alimtalkOrgFor('repair_requested', inHouse)).toBe('center');
+    expect(alimtalkOrgFor('rescan_requested', inHouse)).toBe('clinic');
+    expect(alimtalkOrgFor('arrival_notice', inHouse)).toBe('clinic');
+  });
+
+  it('신청자에게 가는 것은 조직이 없습니다', () => {
+    expect(alimtalkOrgFor('signup_received', outside)).toBeNull();
+  });
+});

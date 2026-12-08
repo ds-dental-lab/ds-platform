@@ -25,6 +25,7 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
+  alimtalkOrgFor,
   ALIMTALK_RULES,
   canReceive,
   normalizePhone,
@@ -76,15 +77,8 @@ export async function queueAlimtalk(
   event: AlimtalkEvent,
   order: AlimtalkTarget,
 ): Promise<void> {
-  const audience = ALIMTALK_RULES[event].audience;
-  if (audience === 'applicant') return; // 신청자는 조직이 없습니다 — queueAlimtalkToPhone 로
-
-  const orgId =
-    audience === 'clinic'
-      ? order.clinicOrgId
-      : audience === 'design_center'
-        ? order.designOrgId
-        : order.labOrgId;
+  // ★ 누가 받는지는 도메인이 정합니다 — 자사 제작의 제작 의뢰는 안 보냅니다 (alimtalkOrgFor)
+  const orgId = alimtalkOrgFor(event, order);
 
   if (!orgId) return;
 
