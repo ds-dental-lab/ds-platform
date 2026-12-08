@@ -624,7 +624,13 @@ DENTAL: dict[str, object] = {
     #:   눈여겨본 대목이고, 우리 설정에는 없던 것들입니다.
     "precise_outer_wall": "1",
     "precise_z_height": "1",
-    "wall_generator": "classic",
+    #: ★★ classic → **arachne** (사용자 결정 2026-12-08). 선폭을 벽 두께에 맞춰 바꿉니다 —
+    #:   0.84mm(선 두 줄)보다 얇은 벽을 classic 은 한 줄 + 틈메움으로 깔다가 좁은 틈을 비웠습니다(10-28 구멍).
+    #:   arachne 는 그 벽을 두께에 맞는 한 줄로 채웁니다. 최소 두께를 0.5 로 내리려고 바꿨습니다
+    #:   (dentbird_params.INNER — **둘은 짝입니다. 하나만 되돌리지 마세요**).
+    #:   시험: 같은 얇은 크라운을 새 프린터로 둘 다 뽑아 육안 차이 없음, 예상 시간 12m48 → 12m44.
+    #:   ★ 아직 안 본 것 — 내면 맞음새(선폭이 바뀌므로 모델에 끼워 볼 것).
+    "wall_generator": "arachne",
     "wall_direction": "cw",
     #: 첫 층이 눌려 퍼지는 만큼 미리 깎습니다. 마진이 두꺼워지는 것을 막습니다
     "elefant_foot_compensation": "0.15",
