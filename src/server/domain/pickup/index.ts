@@ -351,5 +351,7 @@ export type PickupReason = 'repair' | 'etc';
 
 export const PICKUP_REASONS: readonly { key: PickupReason; label: string; sub: string }[] = [
   { key: 'repair', label: '보철물 수정', sub: '컨택 · 교합 조정' },
-  { key: 'etc', label: '그 밖의 수거', sub: '모델 · 인상체' },
+  // ★ '모델 · 인상체' 라고만 적으면 헷갈립니다 — 수정할 때도 인상체를 같이 보냅니다 (사용자 2026-12-09).
+  //   그래서 **새로 맡기는 것**임을 적습니다.
+  { key: 'etc', label: '그 밖의 수거', sub: '새로 맡길 인상체 · 모델' },
 ];
