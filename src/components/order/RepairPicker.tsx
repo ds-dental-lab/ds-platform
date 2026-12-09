@@ -24,8 +24,14 @@ const STATUS: Record<string, string> = { shipping: '배송', completed: '완료'
 export function RepairPickerList({
   onPicked,
   demoRows,
+  mode = 'repair',
+  onSwitch,
 }: {
   onPicked?: () => void;
+  /** 고른 주문에서 무엇을 여는가 — 수정(리페어) 창이냐 재제작 창이냐 */
+  mode?: 'repair' | 'remake';
+  /** 아래 글을 눌러 다른 쪽으로 — 주면 글이 눌립니다 */
+  onSwitch?: () => void;
   /** 놀이터용 — 주면 서버를 안 부릅니다 */
   demoRows?: RepairableOrder[];
 }) {
@@ -54,7 +60,7 @@ export function RepairPickerList({
 
   function pick(id: string) {
     onPicked?.();
-    if (!demoRows) router.push(`/clinic/orders/${id}?repair=1`);
+    if (!demoRows) router.push(`/clinic/orders/${id}?${mode}=1`);
   }
 
   return (
@@ -98,11 +104,20 @@ export function RepairPickerList({
         )}
       </div>
 
-      {/* 수정과 재제작이 헷갈릴 때 — 상자 대신 한 줄 */}
+      {/* 수정과 재제작이 헷갈릴 때 — 상자 대신 한 줄.
+          ★ 재제작 단추를 첫 화면에 따로 두지 않습니다 (사용자 2026-12-09 "1번으로 하자") —
+            이 글을 누르면 같은 목록이 재제작할 주문 고르기로 바뀝니다. */}
       <p className="mt-3 border-t border-[#F0F2F5] pt-3 text-[12px] leading-[1.6] text-[#98A2B3]">
-        주문을 고르면 수거까지 함께 접수됩니다.
-        <br />
-        새로 만들어야 하면 주문을 열어 리메이크 요청을 눌러 주세요.
+        {mode === 'repair' ? '주문을 고르면 수거까지 함께 접수됩니다.' : '주문을 고르면 재제작 창이 열립니다.'}
+        {onSwitch && (
+          <>
+            <br />
+            {mode === 'repair' ? '새로 만들어야 하나요? ' : '보내서 고치면 되나요? '}
+            <button type="button" onClick={onSwitch} className="font-semibold text-[#1279E8] hover:underline">
+              {mode === 'repair' ? '재제작 요청' : '보철물 수정'}
+            </button>
+          </>
+        )}
       </p>
     </div>
   );

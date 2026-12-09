@@ -45,6 +45,8 @@ export default function PickupRequestButton({
   const [place, setPlace] = useState<PickupPlace>(PICKUP_PLACE_DEFAULT);
   /** 무엇을 보내는가 — 고르기 전에는 아무것도 안 엽니다 */
   const [what, setWhat] = useState<PickupReason | null>(null);
+  /** 수정 갈래 안에서 재제작으로 넘어갔는가 — 목록은 같고 여는 창만 다릅니다 */
+  const [remake, setRemake] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -72,6 +74,7 @@ export default function PickupRequestButton({
         onClick={() => {
           setError('');
           setWhat(null);
+          setRemake(false);
           setOpen(true);
         }}
         className="rounded-md bg-[#1279E8] px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-[#0F6BD0]"
@@ -87,15 +90,15 @@ export default function PickupRequestButton({
               {what !== null && (
                 <button
                   type="button"
-                  onClick={() => setWhat(null)}
-                  aria-label="처음으로"
+                  onClick={() => (remake ? setRemake(false) : setWhat(null))}
+                  aria-label="앞으로"
                   className="-ml-2 grid h-8 w-8 place-items-center rounded-full text-[20px] leading-none text-[#667085] hover:bg-[#F2F4F7] hover:text-[#101828]"
                 >
                   ‹
                 </button>
               )}
               <h3 className="flex-1 text-[18px] font-extrabold tracking-[-0.03em] text-[#101828]">
-                {PICKUP_REASONS.find((r) => r.key === what)?.label ?? '수거 요청'}
+                {what === 'repair' && remake ? '재제작' : (PICKUP_REASONS.find((r) => r.key === what)?.label ?? '수거 요청')}
               </h3>
               <button
                 type="button"
@@ -157,7 +160,13 @@ export default function PickupRequestButton({
 
             {what === 'repair' && (
               <div className="mt-4">
-                <RepairPickerList onPicked={() => setOpen(false)} demoRows={demoRepairRows} />
+                <RepairPickerList
+                  key={remake ? 'remake' : 'repair'}
+                  mode={remake ? 'remake' : 'repair'}
+                  onSwitch={() => setRemake((v) => !v)}
+                  onPicked={() => setOpen(false)}
+                  demoRows={demoRepairRows}
+                />
               </div>
             )}
 

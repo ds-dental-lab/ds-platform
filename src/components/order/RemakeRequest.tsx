@@ -68,6 +68,8 @@ export interface RemakeRequestProps {
   roles: Sector[];
   /** 만든 뒤 어디로 갈지 */
   basePath?: string;
+  /** 창을 연 채로 시작합니다 — 수거 요청 창에서 주문을 골라 들어왔을 때 (?remake=1) */
+  autoOpen?: boolean;
 }
 
 export default function RemakeRequest({
@@ -81,17 +83,21 @@ export default function RemakeRequest({
   prosthesisCatalog,
   roles,
   basePath = '/clinic/orders',
+  autoOpen = false,
 }: RemakeRequestProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState('');
 
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<number[]>([]);
+  const [open, setOpen] = useState(autoOpen);
+  // ★ 연 채로 시작하면 단추를 눌렀을 때와 같은 첫 값이어야 합니다 (openDialog 와 같음)
+  const [picked, setPicked] = useState<number[]>(() =>
+    autoOpen ? items.filter((i) => !i.is_pontic).map((i) => i.tooth_number) : [],
+  );
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [dueDate, setDueDate] = useState<IsoDate>(defaultDue);
-  const [scanMode, setScanMode] = useState<'reuse' | 'new'>('new');
+  const [scanMode, setScanMode] = useState<'reuse' | 'new'>(scanFiles.length > 0 ? 'reuse' : 'new');
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [notes, setNotes] = useState('');
   const [shadeFor, setShadeFor] = useState<OrderDetailItem | null>(null);
