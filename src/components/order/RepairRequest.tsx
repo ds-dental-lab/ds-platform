@@ -10,6 +10,7 @@
 
 'use client';
 
+import { PICKUP_NOTICE } from '@/server/domain/pickup';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { submitRepair } from '@/server/actions/repair';
@@ -28,10 +29,10 @@ import type { IsoDate } from '@/server/domain/week';
 import type { OrderDetailItem } from '@/server/repositories/order';
 
 /**
- * ★ 기공소는 이 안내를 보고 택배사에 수동으로 접수합니다.
+ * ★ 배송 업체는 센터가 부릅니다 (2026-12-09). 다음날 오전 방문은 사용자가 확인한 기준입니다.
  *   치과에게는 "언제 가지러 오는가"를 미리 알려 주어야 합니다.
  */
-const PICKUP_NOTICE = '공휴일 및 일요일을 제외한 다음날 오전에 수거 합니다';
+// 글은 domain/pickup 에 있습니다 — 수거 요청 창과 같은 글을 씁니다 (2026-12-09)
 
 export interface RepairRequestProps {
   orderId: string;
@@ -156,7 +157,7 @@ export default function RepairRequest({
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6">
             <h3 className="text-base font-bold">리페어 요청</h3>
             <p className="mt-1 text-sm text-gray-500">
-              고칠 보철물과 증상을 고르면 기공소로 바로 넘어갑니다.
+              고칠 보철물과 증상을 고르면 바로 접수됩니다.
             </p>
 
             <div className="mt-4">
@@ -266,7 +267,7 @@ export default function RepairRequest({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={2}
-                  placeholder="무엇이 문제인지 적어 주세요. 기공소가 그대로 봅니다."
+                  placeholder="무엇이 문제인지 적어 주세요. 작업하는 사람이 그대로 봅니다."
                   className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
                 />
               </div>

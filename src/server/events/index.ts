@@ -295,24 +295,66 @@ export async function publishRepairRequested(event: {
       .select('id')
       .single();
 
-    await supabase.from('notifications').insert({
-      org_id: event.labOrgId,
-      event_id: saved?.id ?? null,
-      channel: 'in_app',
-      status: 'sent',
-      event_type: 'order.repair_requested',
-      title: '리페어가 접수되었습니다 · 수거 필요',
-      body:
-        `${order.order_no} · ${order.patient_label}\n` +
-        `요청: ${event.notes}\n` +
-        '보철물 수거를 택배사에 접수해 주세요.',
-      link: `/lab/orders/${event.repairOrderId}`,
-      payload: {
-        orderId: event.repairOrderId,
-        parentOrderId: event.parentOrderId,
-        intendedChannel: 'kakao',
-      },
-    });
+    /*
+      ★★ **배송 업체는 센터가 부릅니다** (사용자 확정 2026-12-09 — "결과적으로는 센터가 부르는 거야",
+        업체는 치과기공물 전문 배송 업체).
+        전에는 기공소에 "택배사에 접수해 주세요" 라고 알렸습니다. 그대로 두면 센터 수거 화면에도
+        같은 건이 서 있어 **센터와 기공소가 둘 다 기사를 부릅니다.**
+          받는 곳(기공소)  물건이 올 것이라는 것과, 받으면 수거완료를 누르라는 것
+          센터            업체를 불러야 한다는 것 — 종과 폰 푸시
+        자사 제작이면 받는 곳이 곧 센터입니다. 그때는 센터용 한 통만 보냅니다.
+    */
+    const inHouse = order.design_org_id !== null && order.design_org_id === event.labOrgId;
+    const head = `${order.order_no} · ${order.patient_label}\n요청: ${event.notes}\n`;
+    const payload = {
+      orderId: event.repairOrderId,
+      parentOrderId: event.parentOrderId,
+      intendedChannel: 'kakao',
+    };
+
+    if (!inHouse) {
+      await supabase.from('notifications').insert({
+        org_id: event.labOrgId,
+        event_id: saved?.id ?? null,
+        channel: 'in_app',
+        status: 'sent',
+        event_type: 'order.repair_requested',
+        title: '리페어가 접수되었습니다',
+        body: head + '보철물은 배송 업체가 가져다 드립니다. 받으신 뒤 수거완료를 눌러 주세요.',
+        link: `/lab/orders/${event.repairOrderId}`,
+        payload,
+      });
+    }
+
+    // ★ 센터가 스스로 넣은 리페어도 알립니다 — 넣은 사람과 업체를 부르는 사람이 다를 수 있습니다
+    if (order.design_org_id) {
+      const { error: bellError } = await supabase.from('notifications').insert({
+        org_id: order.design_org_id,
+        event_id: saved?.id ?? null,
+        channel: 'in_app',
+        status: 'sent',
+        event_type: 'pickup.requested',
+        title: '리페어 수거 — 배송 업체를 불러 주세요',
+        body: head.trimEnd(),
+        link: '/design/pickups',
+        payload,
+      });
+      if (bellError) console.error('[events] 리페어 수거 종 알림 실패', bellError);
+
+      await sendPushToOrgs(
+        new Map([
+          [
+            order.design_org_id,
+            {
+              title: '리페어 수거 — 배송 업체를 불러 주세요',
+              body: `${order.order_no} · ${order.patient_label}`,
+              link: '/m/pickups',
+              tag: 'pickup-requested',
+            },
+          ],
+        ]),
+      );
+    }
 
     // ★ 알림톡은 센터로 — "수거 요청해 주세요" (사용자 결정 2026-09-07)
     await queueAlimtalk('repair_requested', {

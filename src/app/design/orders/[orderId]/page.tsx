@@ -372,7 +372,7 @@ export default async function DesignOrderDetailPage({ params }: OrderDetailPageP
                 물건은 그쪽으로 갔으니 받았다고 말할 사람은 그쪽입니다.
             */}
             {showPickup && (
-              <PickupCard pickups={pickups} canComplete={order.roles.includes('lab')} />
+              <PickupCard pickups={pickups} canComplete={order.roles.includes('lab')} viewerIsCenter />
             )}
             {money && <OrderAdjustPanel money={money} patientLabel={order.patient_label} />}
           </div>

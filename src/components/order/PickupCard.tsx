@@ -33,9 +33,14 @@ export interface PickupCardProps {
    *   services/pickup 과 pickup_update 정책입니다.
    */
   canComplete: boolean;
+  /**
+   * 보는 사람이 센터인가 — 안내문이 달라집니다 (2026-12-09).
+   * 배송 업체는 **센터가** 부릅니다. 받는 곳이 외부 기공소면 그쪽은 기다렸다 받기만 합니다.
+   */
+  viewerIsCenter?: boolean;
 }
 
-export default function PickupCard({ pickups, canComplete }: PickupCardProps) {
+export default function PickupCard({ pickups, canComplete, viewerIsCenter = false }: PickupCardProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -94,7 +99,15 @@ export default function PickupCard({ pickups, canComplete }: PickupCardProps) {
                   (open ? 'bg-white text-[#C77700]' : 'bg-[#F0F2F5] text-[#98A2B3]')
                 }
               >
-                {open ? '아직 안 받음' : '받았습니다'}
+                {/* ★ 세 단계를 다 적습니다 (2026-12-09) — HOME 은 셋인데 여기만 둘이라,
+                    센터가 업체를 불러도 치과 주문 화면은 그대로였습니다 */}
+                {pickup.status === 'open'
+                  ? '수거대기'
+                  : pickup.status === 'assigned'
+                    ? '접수함 · 기사 방문 예정'
+                    : pickup.status === 'cancelled'
+                      ? '취소'
+                      : '받았습니다'}
               </span>
 
               {/* 왜인지 — 요청사항. 좁아지면 줄임표로 접힙니다 */}
@@ -126,10 +139,23 @@ export default function PickupCard({ pickups, canComplete }: PickupCardProps) {
       {/* ---------- 안내 한 줄 ---------- */}
       {waiting.length > 0 && (
         <p className="border-t border-[#00000010] px-4 py-2 text-[12.5px] leading-relaxed text-[#8A6212]">
-          {canComplete ? (
+          {viewerIsCenter ? (
+            /* ★ 업체는 센터가 부릅니다 — 받는 곳이 우리든 외부 기공소든 (사용자 확정 2026-12-09) */
             <>
-              택배사에 수거를 접수해 주세요 — 공휴일·일요일을 뺀 다음날 오전이 기준입니다.
-              물건을 받으신 뒤 <b>수거완료</b>를 누르면 제작이 시작됩니다.
+              <a href="/design/pickups" className="font-bold underline underline-offset-2">
+                수거 화면
+              </a>
+              에서 배송 업체를 불러 주세요.
+              {canComplete && (
+                <>
+                  {' '}
+                  물건을 받으신 뒤 <b>수거완료</b>를 누르면 제작이 시작됩니다.
+                </>
+              )}
+            </>
+          ) : canComplete ? (
+            <>
+              보철물은 배송 업체가 가져다 드립니다. 물건을 받으신 뒤 <b>수거완료</b>를 누르면 제작이 시작됩니다.
             </>
           ) : (
             /*
@@ -137,7 +163,7 @@ export default function PickupCard({ pickups, canComplete }: PickupCardProps) {
                 누를 것이 없는 사람에게 "누르면 제작이 시작됩니다" 를
                 읽히면, 자기가 눌러야 하는 줄 알고 버튼을 찾습니다.
             */
-            <>보철물·인상체를 기공소가 가져가면 제작이 시작됩니다.</>
+            <>배송 기사가 방문해 가져가면 제작이 시작됩니다.</>
           )}
         </p>
       )}

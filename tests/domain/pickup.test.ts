@@ -55,3 +55,46 @@ describe('수거 화면의 도우미', () => {
     );
   });
 });
+
+import { pendingByClinic } from '@/server/domain/pickup';
+
+describe('수거 화면 — 받는 곳과 같은 치과 (2026-12-09)', () => {
+  it('받는 곳이 있으면 보내는 곳과 갈라 적는다', () => {
+    expect(
+      pickupClipboard({
+        clinicName: '가치과',
+        address: '서울 1',
+        tel: '02-1',
+        memo: null,
+        destName: '나기공소',
+        destAddress: '서울 2',
+        destTel: null,
+      }),
+    ).toBe('[보내는 곳]\n가치과\n서울 1\n02-1\n\n[받는 곳]\n나기공소\n서울 2');
+  });
+
+  it('같은 치과의 대기 건을 센다 — 기사를 두 번 부르지 않게', () => {
+    const count = pendingByClinic([{ clinicOrgId: 'a' }, { clinicOrgId: 'b' }, { clinicOrgId: 'a' }]);
+    expect(count.get('a')).toBe(2);
+    expect(count.get('b')).toBe(1);
+  });
+});
+
+import { repairAlreadyRunning } from '@/server/domain/pickup';
+
+describe('같은 보철의 리페어를 두 번 넣지 않게 (2026-12-09)', () => {
+  const running = [{ orderNo: 'ORD-1', status: 'production_wait', teeth: [16, 17] }];
+
+  it('진행 중인 리페어와 치아가 겹치면 그 치아와 주문번호를 돌려준다', () => {
+    expect(repairAlreadyRunning([17, 26], running)).toEqual({ orderNo: 'ORD-1', teeth: [17] });
+  });
+
+  it('다른 치아는 따로 넣을 수 있다', () => {
+    expect(repairAlreadyRunning([26], running)).toBeNull();
+  });
+
+  it('돌려보낸 뒤(배송·완료)에는 다시 넣을 수 있다', () => {
+    expect(repairAlreadyRunning([16], [{ orderNo: 'ORD-1', status: 'shipping', teeth: [16] }])).toBeNull();
+    expect(repairAlreadyRunning([16], [{ orderNo: 'ORD-1', status: 'completed', teeth: [16] }])).toBeNull();
+  });
+});

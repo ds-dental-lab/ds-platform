@@ -15,7 +15,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { submitPickupCancel, submitPickupRequest } from '@/server/actions/pickup';
-import { PICKUP_MEMO_MAX, PICKUP_PHRASES } from '@/server/domain/pickup';
+import { PICKUP_MEMO_MAX, PICKUP_NOTICE, PICKUP_PHRASES } from '@/server/domain/pickup';
 
 export default function PickupRequestButton({ demo = false }: { demo?: boolean }) {
   const router = useRouter();
@@ -61,6 +61,8 @@ export default function PickupRequestButton({ demo = false }: { demo?: boolean }
             <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#667085]">
               요청하면 덴플로우가 배송 기사를 보냅니다. 접수되면 상태가 「접수함」 으로 바뀝니다.
             </p>
+            {/* ★ 언제 오는지 — 리페어 창과 같은 글입니다 */}
+            <p className="mt-2.5 rounded-lg bg-[#EFF6FF] px-3 py-2 text-[13px] font-semibold text-[#1554C8]">{PICKUP_NOTICE}</p>
 
             <div className="mt-4 flex flex-wrap gap-1.5">
               {PICKUP_PHRASES.map((phrase) => (

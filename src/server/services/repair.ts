@@ -28,6 +28,7 @@ import { todayInKst } from '@/server/domain/week';
 import { defaultDueDate, checkDueDate } from '@/server/domain/due-date';
 import { getHolidayMap } from '@/server/repositories/holiday';
 import { dropOrderShell } from '@/server/services/order-shell';
+import { repairAlreadyRunning } from '@/server/domain/pickup';
 
 export interface RepairInput {
   orderId: string;
@@ -137,7 +138,8 @@ export async function requestRepair(input: RepairInput): Promise<RepairResult> {
   if (!parent.lab_org_id) {
     return {
       ok: false,
-      error: '이 주문은 기공소가 배정되지 않아 리페어를 보낼 곳이 없습니다',
+      // ★ 치과가 읽는 글입니다 — 기공소를 말하지 않습니다 (2026-09-11 규칙)
+      error: '이 주문은 아직 제작처가 정해지지 않아 리페어를 접수할 수 없습니다. 덴플로우에 문의해 주세요',
     };
   }
 
@@ -156,6 +158,48 @@ export async function requestRepair(input: RepairInput): Promise<RepairResult> {
   }
 
   const items = itemRows as unknown as CopyableItem[];
+
+  /*
+    ★★ **같은 보철의 리페어가 이미 진행 중이면 막습니다** (사용자 결정 2026-12-09 —
+      "실수로 두 번 누르는 게 된다면 막는 게 좋을 것 같은데").
+      넣을 때마다 주문과 수거요청이 하나씩 생기므로, 두 번 누르면 기사를 두 번 부르고
+      받는 쪽은 같은 보철을 두 건으로 봅니다.
+    ★ 규칙은 domain/pickup 의 repairAlreadyRunning — 같은 치아가 겹치고, 그 리페어가
+      아직 돌려보내기 전(제작대기·제작)일 때만. 다른 치아는 따로 넣을 수 있습니다.
+    ★ 읽다가 틀어지면 막지 않습니다 — 이 검사가 고장 났다고 리페어를 못 넣으면 안 됩니다.
+  */
+  const { data: running, error: runningError } = await supabase
+    .from('orders')
+    .select('order_no, status, order_items(tooth_number)')
+    .eq('parent_order_id', parent.id)
+    .eq('is_repair', true)
+    .is('deleted_at', null);
+
+  if (runningError) {
+    console.error('[repair] 진행 중인 리페어를 못 읽었습니다', runningError);
+  } else {
+    const clash = repairAlreadyRunning(
+      items.map((i) => i.tooth_number),
+      ((running ?? []) as unknown as {
+        order_no: string;
+        status: string;
+        order_items: { tooth_number: number }[] | null;
+      }[]).map((r) => ({
+        orderNo: r.order_no,
+        status: r.status,
+        teeth: (r.order_items ?? []).map((i) => i.tooth_number),
+      })),
+    );
+
+    if (clash) {
+      return {
+        ok: false,
+        error:
+          `${clash.teeth.join(', ')}번은 이미 리페어가 접수되어 진행 중입니다 (${clash.orderNo}). ` +
+          '추가로 전할 말은 그 주문의 대화에 남겨 주세요',
+      };
+    }
+  }
 
   /*
     ★ 요청시한을 여기서도 검사합니다 (사용자 신고 2026-08-13 —
@@ -240,7 +284,14 @@ export async function requestRepair(input: RepairInput): Promise<RepairResult> {
   }
 
   // 수거요청 — 고칠 보철물을 기공소가 가져가야 합니다
-  await supabase.from('pickup_requests').insert({
+  /*
+    ★★ **실패를 삼키지 않습니다** (2026-12-09).
+      전에는 결과를 안 봤습니다. 수거요청 없이 리페어만 서면 —
+        · "물건을 받기 전에는 제작 시작 못 함" 잠금이 풀린 채가 되고
+        · 센터 수거 화면에도 안 떠서 아무도 기사를 안 부릅니다.
+      조용히 반쯤 된 것보다, 안 됐다고 말하고 다시 넣게 하는 편이 낫습니다.
+  */
+  const { error: pickupError } = await supabase.from('pickup_requests').insert({
     clinic_org_id: parent.clinic_org_id,
     lab_org_id: parent.lab_org_id,
     order_id: repair.id,
@@ -249,6 +300,14 @@ export async function requestRepair(input: RepairInput): Promise<RepairResult> {
     memo: input.notes.trim(),
     requested_by_user_id: session.user.id,
   });
+
+  if (pickupError) {
+    const left = await dropOrderShell(repair.id);
+    return {
+      ok: false,
+      error: `수거요청을 만들지 못해 리페어를 접수하지 못했습니다: ${pickupError.message}${left}`,
+    };
+  }
 
   /*
     ★ 리페어 딱지 (사용자 요청 2026-08-13).

@@ -58,6 +58,14 @@ export interface PickupBoardRow {
   /** 업체 앱에 불러 줄 것 */
   address: string | null;
   tel: string | null;
+  /**
+   * 물건이 갈 곳 — 업체 앱의 도착지 (2026-12-09).
+   * ★ 리페어는 만든 곳으로 돌아갑니다. 이게 없으면 도착지를 따로 찾아야 했습니다.
+   * ★ 아직 안 정해졌으면 null — 화면이 '받는 곳 미정' 이라고 적습니다.
+   */
+  destName: string | null;
+  destAddress: string | null;
+  destTel: string | null;
 }
 
 /**
@@ -74,6 +82,7 @@ export async function listPickupBoard(): Promise<PickupBoardRow[]> {
     .select(
       'id, kind, status, memo, created_at, order_id, clinic_org_id, lab_org_id, ' +
         'clinic:organizations!pickup_requests_clinic_org_id_fkey(name, address, tel), ' +
+        'dest:organizations!pickup_requests_lab_org_id_fkey(name, address, tel), ' +
         'order:orders(order_no, patient_label, deleted_at)',
     )
     .in('status', ['open', 'assigned'])
@@ -95,6 +104,7 @@ export async function listPickupBoard(): Promise<PickupBoardRow[]> {
     clinic_org_id: string;
     lab_org_id: string | null;
     clinic: { name: string; address: string | null; tel: string | null } | null;
+    dest: { name: string; address: string | null; tel: string | null } | null;
     order: { order_no: string; patient_label: string | null; deleted_at: string | null } | null;
   };
 
@@ -114,6 +124,9 @@ export async function listPickupBoard(): Promise<PickupBoardRow[]> {
       clinicName: r.clinic?.name ?? '',
       address: r.clinic?.address ?? null,
       tel: r.clinic?.tel ?? null,
+      destName: r.dest?.name ?? null,
+      destAddress: r.dest?.address ?? null,
+      destTel: r.dest?.tel ?? null,
     }));
 }
 

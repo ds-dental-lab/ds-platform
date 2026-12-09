@@ -22,6 +22,7 @@ import {
   canBookPickup,
   canCompletePickup,
   canUnbookPickup,
+  pendingByClinic,
   pickupClipboard,
   sortPickupBoard,
 } from '@/server/domain/pickup';
@@ -57,6 +58,7 @@ export default function PickupBoard({ rows, viewerOrgId, orderBase, demo = false
   const sorted = sortPickupBoard(rows);
   const toBook = sorted.filter((r) => r.status === 'open');
   const booked = sorted.filter((r) => r.status !== 'open');
+  const sameClinic = pendingByClinic(rows);
 
   async function run(id: string, work: () => Promise<{ ok: boolean; error?: string }>) {
     if (demo) return;
@@ -137,7 +139,30 @@ export default function PickupBoard({ rows, viewerOrgId, orderBase, demo = false
               <dd className="min-w-0 flex-1 text-[#344054]">{row.memo}</dd>
             </div>
           )}
+          {/* ★ 물건이 갈 곳 — 업체 앱의 도착지입니다. 우리가 받는 것이면 적지 않습니다 */}
+          {row.labOrgId !== viewerOrgId && (
+            <div className="flex gap-3 border-t border-dashed border-[#E4E7EC] pt-1.5">
+              <dt className="w-9 shrink-0 text-[#98A2B3]">도착</dt>
+              <dd className="min-w-0 flex-1 text-[#344054]">
+                {row.destName ? (
+                  <>
+                    <b className="font-semibold">{row.destName}</b>
+                    {row.destAddress ? ` · ${row.destAddress}` : <span className="text-[#B42318]"> · 주소가 비어 있습니다</span>}
+                    {row.destTel && <span className="tabular-nums text-[#667085]"> · {row.destTel}</span>}
+                  </>
+                ) : (
+                  <span className="text-[#B42318]">받는 곳이 아직 정해지지 않았습니다</span>
+                )}
+              </dd>
+            </div>
+          )}
         </dl>
+
+        {(sameClinic.get(row.clinicOrgId) ?? 0) > 1 && (
+          <p className="mt-2.5 rounded-md bg-[#FFF8EB] px-3 py-1.5 text-[12.5px] font-semibold text-[#B25E09]">
+            이 치과에 대기 중인 수거가 {sameClinic.get(row.clinicOrgId)}건입니다 — 한 번에 불러도 되는지 확인해 주세요.
+          </p>
+        )}
 
         <div className="mt-3.5 flex flex-wrap gap-2">
           <button
@@ -171,7 +196,7 @@ export default function PickupBoard({ rows, viewerOrgId, orderBase, demo = false
           )}
 
           {/* ★ 수거완료는 물건을 받은 쪽만 — 주문 없이 낸 수거와 자사 제작은 센터가 받습니다 */}
-          {canComplete && row.status === 'assigned' && (
+          {canComplete && (
             <button
               type="button"
               disabled={busy}

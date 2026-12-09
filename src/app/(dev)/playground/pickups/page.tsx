@@ -28,15 +28,19 @@ function row(over: Partial<PickupBoardRow>): PickupBoardRow {
     clinicName: '시연치과',
     address: '경기도 하남시 시연로 100, 3층',
     tel: '031-000-0000',
+    destName: null,
+    destAddress: null,
+    destTel: null,
     ...over,
   };
 }
 
 const ROWS: PickupBoardRow[] = [
-  row({ id: 'a', clinicName: '연세치과', memo: '데스크에 보관 중입니다 오전 중에 부탁드립니다' }),
-  row({ id: 'b', clinicName: '미소치과', orderId: 'o1', orderNo: 'ORD-261209-003', patientLabel: '김O서 (F/42)', memo: '인상체 수거', address: '서울시 강동구 시연대로 12', tel: '02-000-0000', createdAt: '2026-12-09T02:40:00Z' }),
-  row({ id: 'c', clinicName: '하늘치과', address: null, tel: null, createdAt: '2026-12-09T03:05:00Z' }),
-  row({ id: 'd', clinicName: '고운이치과', status: 'assigned', memo: '급한 건입니다', createdAt: '2026-12-08T07:20:00Z' }),
+  row({ id: 'a', clinicName: '연세치과', clinicOrgId: 'c1', memo: '데스크에 보관 중입니다 오전 중에 부탁드립니다' }),
+  row({ id: 'b', clinicName: '미소치과', clinicOrgId: 'c2', labOrgId: 'lab1', destName: '시연기공소', destAddress: '서울시 송파구 시연길 7, 2층', destTel: '02-111-0000', orderId: 'o1', orderNo: 'ORD-261209-003', patientLabel: '김O서 (F/42)', memo: '인상체 수거', address: '서울시 강동구 시연대로 12', tel: '02-000-0000', createdAt: '2026-12-09T02:40:00Z' }),
+  row({ id: 'e', clinicName: '미소치과', clinicOrgId: 'c2', memo: '모델도 같이 보냅니다', address: '서울시 강동구 시연대로 12', tel: '02-000-0000', createdAt: '2026-12-09T02:55:00Z' }),
+  row({ id: 'c', clinicName: '하늘치과', clinicOrgId: 'c3', address: null, tel: null, createdAt: '2026-12-09T03:05:00Z' }),
+  row({ id: 'd', clinicName: '고운이치과', clinicOrgId: 'c4', status: 'assigned', memo: '급한 건입니다', createdAt: '2026-12-08T07:20:00Z' }),
 ];
 
 export default async function PickupsPlayground({ searchParams }: { searchParams: Promise<{ empty?: string }> }) {

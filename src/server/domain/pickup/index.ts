@@ -166,14 +166,39 @@ export function sortPickupBoard<T extends BoardPickup>(rows: T[]): T[] {
   return [...rows].sort((a, b) => rank(a.status) - rank(b.status) || a.createdAt.localeCompare(b.createdAt));
 }
 
-/** 업체 앱에 붙여 넣을 한 덩어리 — 이름·주소·전화·메모 */
+/**
+ * 업체 앱에 붙여 넣을 한 덩어리 — 가져올 곳과 가져다줄 곳.
+ *
+ * ★ 받는 곳이 있으면 둘을 갈라 적습니다 (2026-12-09). 리페어는 만든 곳으로 돌아가야 해서
+ *   도착지가 없으면 신청을 끝낼 수 없습니다.
+ */
 export function pickupClipboard(row: {
   clinicName: string;
   address: string | null;
   tel: string | null;
   memo: string | null;
+  destName?: string | null;
+  destAddress?: string | null;
+  destTel?: string | null;
 }): string {
-  return [row.clinicName, row.address, row.tel, row.memo].filter((v) => v && v.trim()).join('\n');
+  const lines = (values: (string | null | undefined)[]) =>
+    values.filter((v): v is string => Boolean(v && v.trim()));
+
+  const from = lines([row.clinicName, row.address, row.tel, row.memo]);
+  const to = lines([row.destName, row.destAddress, row.destTel]);
+
+  if (to.length === 0) return from.join('\n');
+  return ['[보내는 곳]', ...from, '', '[받는 곳]', ...to].join('\n');
+}
+
+/**
+ * 같은 치과에 대기 중인 수거가 몇 건인가 — 기사를 두 번 부르지 않게.
+ * ★ 리페어 수거가 서 있는데 치과가 직접 요청도 누르면 카드가 둘이 됩니다. 묶어서 한 번에 부릅니다.
+ */
+export function pendingByClinic(rows: { clinicOrgId: string }[]): Map<string, number> {
+  const count = new Map<string, number>();
+  for (const row of rows) count.set(row.clinicOrgId, (count.get(row.clinicOrgId) ?? 0) + 1);
+  return count;
 }
 
 /** 센터 폰에 뜨는 푸시 — 누르면 수거 화면으로 */
@@ -189,5 +214,38 @@ export function pickupPush(input: { clinicName: string; memo: string }): {
     link: '/m/pickups',
     tag: 'pickup-requested',
   };
+}
+
+// ---------- 치과에 알리는 수거 시점 ----------
+
+/**
+ * ★ 수거를 요청하면 **다음날 오전**에 배송 업체가 치과로 갑니다
+ *   (사용자 확인 2026-12-09 — "문구대로 … 다음날 오전에 배송업체가 치과로 방문").
+ *   리페어 창과 수거 요청 창이 같은 글을 씁니다.
+ */
+export const PICKUP_NOTICE = '공휴일 및 일요일을 제외한 다음날 오전에 수거 합니다';
+
+// ---------- 같은 보철의 리페어를 두 번 넣지 않게 (2026-12-09) ----------
+
+/** 아직 돌려보내기 전인 리페어 — 이 단계에서 같은 치아를 또 넣으면 중복입니다 */
+const REPAIR_RUNNING: readonly string[] = ['production_wait', 'production'];
+
+/**
+ * 고른 치아 가운데 이미 진행 중인 리페어와 겹치는 것.
+ *
+ * ★ **겹치는 치아가 있을 때만** 막습니다. 같은 주문의 다른 치아는 따로 넣을 수 있어야 합니다.
+ * ★ 배송·완료된 리페어는 안 봅니다 — 고쳐서 보냈는데 또 문제가 생기면 다시 넣는 것이 맞습니다.
+ */
+export function repairAlreadyRunning(
+  teeth: number[],
+  existing: { orderNo: string; status: string; teeth: number[] }[],
+): { orderNo: string; teeth: number[] } | null {
+  for (const repair of existing) {
+    if (!REPAIR_RUNNING.includes(repair.status)) continue;
+
+    const overlap = teeth.filter((t) => repair.teeth.includes(t)).sort((a, b) => a - b);
+    if (overlap.length > 0) return { orderNo: repair.orderNo, teeth: [...new Set(overlap)] };
+  }
+  return null;
 }
 
