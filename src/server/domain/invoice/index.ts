@@ -424,3 +424,137 @@ export function totalBalance(rows: PartyBalance[]): BalanceTotal {
     { parties: 0, billed: 0, paid: 0, unpaid: 0, overdue: 0 },
   );
 }
+
+// ---------- 월별 현황판 (2026-12-09) ----------
+//
+// ★★ **왜 — 정산 탭의 첫 화면이 셀렉박스 둘뿐이었습니다.** 거래처를 하나씩 골라 들어가야
+//   그 달의 금액이 보였고, "이번 달에 누가 얼마고 어디까지 됐나" 를 한 번에 볼 자리가 없었습니다
+//   (사용자 "정산 탭이 너무 복잡하다 · 날짜별로 쉽게 보게").
+// ★ 한 달을 놓고 거래처마다 한 줄 — 금액, 어디까지 됐는지, 들어온 돈, 남은 돈, 그리고 지금까지 쌓인 미납.
+
+/** 이 달의 정산이 어디까지 됐나 — 뒤로 갈수록 끝에 가깝습니다 */
+export type BoardStage = 'empty' | 'open' | 'closed' | 'issued' | 'paid';
+
+export const BOARD_STAGE_LABEL: Record<BoardStage, string> = {
+  empty: '내역 없음',
+  open: '진행 중',
+  closed: '마감함',
+  issued: '청구서 보냄',
+  paid: '입금 완료',
+};
+
+/**
+ * ★ '입금 완료' 는 **청구서가 나갔고 미납이 0** 일 때입니다. 0원짜리 달을 마감만 한 것은
+ *   '마감함' — 보낸 적 없는 것을 완료라고 하면 "보냈나" 를 다시 확인하게 됩니다.
+ * ★ 열린 달에 줄이 하나도 없으면 '내역 없음'. '진행 중' 이라고 하면 할 일이 있는 줄 압니다.
+ */
+export function boardStage(input: {
+  closed: boolean;
+  issued: boolean;
+  lines: number;
+  unpaid: number;
+}): BoardStage {
+  if (input.issued) return input.unpaid > 0 ? 'issued' : 'paid';
+  if (input.closed) return 'closed';
+  return input.lines > 0 ? 'open' : 'empty';
+}
+
+export interface BoardSource {
+  partyOrgId: string;
+  partyName: string;
+  isActive: boolean;
+  closingDay: number;
+  from: string;
+  to: string;
+  /** 이 달의 주문 수 · 줄 수 · 금액 (열린 달은 지금 셈, 닫힌 달은 굳은 값) */
+  orders: number;
+  lines: number;
+  amount: number;
+  unpricedCount: number;
+  closed: boolean;
+  issued: boolean;
+}
+
+export interface BoardRow extends BoardSource {
+  stage: BoardStage;
+  /** 이 달 청구서에 들어온 돈 · 남은 돈. 청구서가 안 나갔으면 둘 다 0 */
+  paid: number;
+  unpaid: number;
+  /** 지금까지 나간 모든 청구서의 남은 돈 · 그중 기한 지난 것 */
+  totalUnpaid: number;
+  overdue: number;
+}
+
+/**
+ * 거래처별 한 줄.
+ *
+ * ★ **이 달의 미납은 청구서가 나간 뒤에만 셉니다.** 아직 안 보낸 금액을 미납이라 부르면
+ *   받을 수 없는 돈을 받을 돈으로 읽습니다.
+ * ★ 순서 — 손이 필요한 것부터: 진행 중 → 마감함 → 청구서 보냄 → 입금 완료 → 내역 없음.
+ *   같은 단계에서는 금액 큰 순.
+ */
+export function boardRows(
+  sources: BoardSource[],
+  invoices: BalanceSource[],
+  yearMonth: string,
+  today: string,
+): BoardRow[] {
+  const balance = new Map(balancesByParty(invoices, today).map((b) => [b.partyOrgId, b]));
+  const thisMonth = new Map(
+    invoices.filter((i) => i.yearMonth === yearMonth).map((i) => [i.partyOrgId, i]),
+  );
+  const order: BoardStage[] = ['open', 'closed', 'issued', 'paid', 'empty'];
+
+  return sources
+    .map((s) => {
+      const inv = s.issued ? thisMonth.get(s.partyOrgId) : undefined;
+      const unpaid = inv?.unpaid ?? 0;
+      const b = balance.get(s.partyOrgId);
+      return {
+        ...s,
+        stage: boardStage({ closed: s.closed, issued: s.issued, lines: s.lines, unpaid }),
+        paid: inv?.paid ?? 0,
+        unpaid,
+        totalUnpaid: b?.unpaid ?? 0,
+        overdue: b?.overdue ?? 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        order.indexOf(a.stage) - order.indexOf(b.stage) ||
+        b.amount - a.amount ||
+        a.partyName.localeCompare(b.partyName, 'ko'),
+    );
+}
+
+export interface BoardTotal {
+  parties: number;
+  amount: number;
+  paid: number;
+  unpaid: number;
+  totalUnpaid: number;
+  overdue: number;
+  /** 단계별 거래처 수 */
+  stages: Record<BoardStage, number>;
+}
+
+export function boardTotal(rows: BoardRow[]): BoardTotal {
+  const t: BoardTotal = {
+    parties: rows.length,
+    amount: 0,
+    paid: 0,
+    unpaid: 0,
+    totalUnpaid: 0,
+    overdue: 0,
+    stages: { empty: 0, open: 0, closed: 0, issued: 0, paid: 0 },
+  };
+  for (const r of rows) {
+    t.amount += r.amount;
+    t.paid += r.paid;
+    t.unpaid += r.unpaid;
+    t.totalUnpaid += r.totalUnpaid;
+    t.overdue += r.overdue;
+    t.stages[r.stage] += 1;
+  }
+  return t;
+}

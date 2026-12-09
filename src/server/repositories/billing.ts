@@ -789,3 +789,21 @@ export async function getStoredPeriods(partyOrgId: string): Promise<StoredPeriod
 export async function billingRangeOf(partyOrgId: string, yearMonth: string, closingDay: number): Promise<PeriodRange> {
   return effectivePeriodRange(yearMonth, closingDay, await getStoredPeriods(partyOrgId));
 }
+
+/**
+ * 한 달의 마감 기록 전부 — 거래처 id → 그 기간. (월별 현황판, 2026-12-09)
+ * ★ 줄이 없는 거래처는 그 달이 아직 열려 있습니다.
+ */
+export async function listPeriodsOfMonth(
+  yearMonth: string,
+): Promise<Map<string, { id: string; closedAt: string | null; issuedAt: string | null }>> {
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from('billing_periods')
+    .select('id, party_org_id, closed_at, issued_at')
+    .eq('year_month', yearMonth);
+
+  const rows = (data ?? []) as { id: string; party_org_id: string; closed_at: string | null; issued_at: string | null }[];
+  return new Map(rows.map((r) => [r.party_org_id, { id: r.id, closedAt: r.closed_at, issuedAt: r.issued_at }]));
+}

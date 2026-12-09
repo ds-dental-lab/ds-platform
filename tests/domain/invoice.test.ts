@@ -349,3 +349,85 @@ describe('balancesByParty — 청구서를 거래처별로 더합니다', () => 
     expect(totalBalance([]).unpaid).toBe(0);
   });
 });
+
+// ---------- 월별 현황판 (2026-12-09) ----------
+import { boardRows, boardStage, boardTotal, type BoardSource } from '@/server/domain/invoice';
+
+describe('boardStage — 이 달의 정산이 어디까지 됐나', () => {
+  it('열린 달은 줄이 있으면 진행 중, 없으면 내역 없음', () => {
+    expect(boardStage({ closed: false, issued: false, lines: 3, unpaid: 0 })).toBe('open');
+    expect(boardStage({ closed: false, issued: false, lines: 0, unpaid: 0 })).toBe('empty');
+  });
+  it('마감만 한 달은 0원이어도 입금 완료가 아닙니다', () => {
+    expect(boardStage({ closed: true, issued: false, lines: 0, unpaid: 0 })).toBe('closed');
+  });
+  it('청구서가 나간 뒤에는 미납으로 가릅니다', () => {
+    expect(boardStage({ closed: true, issued: true, lines: 2, unpaid: 10 })).toBe('issued');
+    expect(boardStage({ closed: true, issued: true, lines: 2, unpaid: 0 })).toBe('paid');
+  });
+});
+
+describe('boardRows — 한 달, 거래처마다 한 줄', () => {
+  const src = (over: Partial<BoardSource>): BoardSource => ({
+    partyOrgId: 'a',
+    partyName: '가치과',
+    isActive: true,
+    closingDay: 1,
+    from: '2026-12-01',
+    to: '2026-12-31',
+    orders: 2,
+    lines: 3,
+    amount: 300_000,
+    unpricedCount: 0,
+    closed: false,
+    issued: false,
+    ...over,
+  });
+  const inv = (partyOrgId: string, yearMonth: string, billed: number, paid: number, dueDate: string) => ({
+    partyOrgId,
+    partyName: partyOrgId,
+    partyType: 'clinic' as const,
+    yearMonth,
+    billed,
+    paid,
+    unpaid: billed - paid,
+    overpaid: 0,
+    dueDate,
+  });
+  const TODAY = '2026-12-09';
+
+  it('안 보낸 달의 금액은 미납으로 안 셉니다 — 쌓인 미납만 따라옵니다', () => {
+    const [row] = boardRows([src({})], [inv('a', '2026-11', 200_000, 50_000, '2026-12-05')], '2026-12', TODAY);
+    expect(row).toMatchObject({ stage: 'open', paid: 0, unpaid: 0, totalUnpaid: 150_000, overdue: 150_000 });
+  });
+
+  it('보낸 달은 그 달 청구서의 입금과 미납을 씁니다', () => {
+    const [row] = boardRows(
+      [src({ closed: true, issued: true })],
+      [inv('a', '2026-12', 300_000, 100_000, '2027-01-10'), inv('a', '2026-11', 200_000, 200_000, '2026-12-05')],
+      '2026-12',
+      TODAY,
+    );
+    expect(row).toMatchObject({ stage: 'issued', paid: 100_000, unpaid: 200_000, totalUnpaid: 200_000, overdue: 0 });
+  });
+
+  it('손이 필요한 것부터 — 진행 중, 마감함, 청구서 보냄, 입금 완료, 내역 없음', () => {
+    const rows = boardRows(
+      [
+        src({ partyOrgId: 'e', partyName: '마', lines: 0, orders: 0, amount: 0 }),
+        src({ partyOrgId: 'd', partyName: '라', closed: true, issued: true }),
+        src({ partyOrgId: 'c', partyName: '다', closed: true, issued: true }),
+        src({ partyOrgId: 'b', partyName: '나', closed: true }),
+        src({ partyOrgId: 'a', partyName: '가', amount: 100_000 }),
+        src({ partyOrgId: 'f', partyName: '바', amount: 900_000 }),
+      ],
+      [inv('c', '2026-12', 300_000, 0, '2027-01-10'), inv('d', '2026-12', 300_000, 300_000, '2027-01-10')],
+      '2026-12',
+      TODAY,
+    );
+    expect(rows.map((r) => r.partyName)).toEqual(['바', '가', '나', '다', '라', '마']);
+    const t = boardTotal(rows);
+    expect(t.stages).toEqual({ open: 2, closed: 1, issued: 1, paid: 1, empty: 1 });
+    expect([t.amount, t.paid, t.unpaid]).toEqual([1_900_000, 300_000, 300_000]);
+  });
+});

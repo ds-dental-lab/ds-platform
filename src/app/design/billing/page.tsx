@@ -19,7 +19,11 @@ import {
   getClosedSettlement,
   getPeriod,
   listClosedParties,
-  listUnsettledParties, billingRangeOf } from '@/server/repositories/billing';
+  listUnsettledParties, billingRangeOf, listPeriodsOfMonth } from '@/server/repositories/billing';
+import { listInvoices } from '@/server/repositories/invoice';
+import { boardRows, type BoardSource } from '@/server/domain/invoice';
+import BillingBoard from '@/components/billing/BillingBoard';
+import Link from 'next/link';
 import { getProsthesisCatalog } from '@/server/repositories/prosthesis';
 import {
   periodRange,
@@ -75,20 +79,57 @@ export default async function DesignBillingPage({
     const closedByParty = await listClosedParties(yearMonth);
     const groups = buildClosingGroups(parties, closedByParty, yearMonth, today);
 
-    return (
-      <div className="mx-auto max-w-[1400px] space-y-3">
-        <BillingTabs active="/design/billing" />
-        <BulkClosePanel yearMonth={yearMonth} groups={groups} />
+    /*
+      ★★ 첫 화면은 **월별 현황판**입니다 (2026-12-09, 사용자 "정산 탭이 너무 복잡하다 · 날짜별로 쉽게").
+        전에는 셀렉박스 둘이 먼저 나와, 거래처를 하나씩 골라 들어가야 금액이 보였습니다.
+        이제 한 달을 놓고 거래처마다 한 줄 — 누르면 그 거래처의 정산으로 들어갑니다.
+      ★ 거래처마다 그 달을 셈합니다(열린 달은 주문에서, 닫힌 달은 굳은 줄에서). 거래처 수만큼
+        질의가 늘지만 함께 띄웁니다 — 쉰 곳을 넘어 느려지면 그때 한 번에 읽는 길을 냅니다.
+    */
+    const shown = parties.filter((p) => p.orgType === type);
+    const [catalog, periods, invoices] = await Promise.all([
+      getProsthesisCatalog({ includeInactive: true }),
+      listPeriodsOfMonth(yearMonth),
+      listInvoices(),
+    ]);
 
-        <SettlementScreen
-          parties={parties}
-          partner={null}
+    const sources: BoardSource[] = await Promise.all(
+      shown.map(async (p) => {
+        const range = await billingRangeOf(p.id, yearMonth, p.closingDay);
+        const period = periods.get(p.id);
+        const isClosed = Boolean(period?.closedAt);
+        const s = isClosed
+          ? await getClosedSettlement(period!.id, range.from, range.to, catalog)
+          : await getSettlement(p, range.from, range.to, catalog);
+
+        return {
+          partyOrgId: p.id,
+          partyName: p.name,
+          isActive: p.isActive,
+          closingDay: p.closingDay,
+          from: range.from,
+          to: range.to,
+          orders: new Set(s.items.map((i) => i.orderId)).size,
+          lines: s.items.length,
+          amount: s.total,
+          unpricedCount: s.unpricedCount,
+          closed: isClosed,
+          issued: Boolean(period?.issuedAt),
+        };
+      }),
+    );
+
+    return (
+      <div className="mx-auto max-w-[1400px] space-y-4">
+        <BillingTabs active="/design/billing" />
+        <BillingBoard
+          type={type}
           yearMonth={yearMonth}
-          settlement={null}
-          closed={false}
-          paid={false}
-          issued={false}
+          thisMonth={today.slice(0, 7)}
+          rows={boardRows(sources, invoices, yearMonth, today)}
         />
+        {/* ★ 한꺼번에 마감은 현황판 **아래** — 먼저 보고, 그다음 닫습니다 */}
+        <BulkClosePanel yearMonth={yearMonth} groups={groups} />
         <div className="pb-10" />
       </div>
     );
@@ -125,6 +166,13 @@ export default async function DesignBillingPage({
   return (
     <div className="mx-auto max-w-[1400px] space-y-3">
       <BillingTabs active="/design/billing" />
+      {/* ★ 현황판으로 돌아가는 길 — 들어온 달과 치과/기공소를 그대로 들고 갑니다 */}
+      <Link
+        href={`/design/billing?type=${type}&ym=${yearMonth}`}
+        className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-[#475467] hover:text-[#1279E8]"
+      >
+        ‹ {Number(yearMonth.slice(0, 4))}년 {Number(yearMonth.slice(5, 7))}월 현황으로
+      </Link>
       <SettlementScreen
         parties={parties}
         partner={partner}
