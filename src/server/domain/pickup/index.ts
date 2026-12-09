@@ -337,3 +337,19 @@ export function pickupRejectedNotice(reason: string): { title: string; body: str
     tag: 'pickup-rejected',
   };
 }
+
+// ---------- 수거 요청 창의 첫 물음 — 둘 중 하나 (2026-12-09) ----------
+
+/**
+ * ★ **크게 둘**입니다 (사용자: "눌렀을 때 딱 두 가지 큰 화면 · 셋으로 나누니까 복잡해").
+ *   증상을 컨택·교합·그 밖으로 갈랐다가 되돌렸습니다 — 무엇이 문제인지는 리페어 창이 이미 묻습니다.
+ *     repair  보철물 수정 — 주문을 고르고 리페어 창으로
+ *     etc     그 밖의 것 — 주문 없는 수거 요청
+ * ★ 단추를 따로 늘리지 않습니다. 치과 첫 화면에는 「수거 요청」 하나만 둡니다.
+ */
+export type PickupReason = 'repair' | 'etc';
+
+export const PICKUP_REASONS: readonly { key: PickupReason; label: string; sub: string }[] = [
+  { key: 'repair', label: '보철물 수정', sub: '컨택 · 교합 조정' },
+  { key: 'etc', label: '그 밖의 수거', sub: '모델 · 인상체' },
+];

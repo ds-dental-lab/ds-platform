@@ -165,3 +165,11 @@ describe('수거 장소 — 보관함이 기본 (2026-12-09)', () => {
     expect(isPickupPlace('roof')).toBe(false);
   });
 });
+
+import { PICKUP_REASONS } from '@/server/domain/pickup';
+
+describe('수거 요청 창의 첫 물음 — 딱 둘 (2026-12-09)', () => {
+  it('보철물 수정과 그 밖의 수거, 둘뿐이다', () => {
+    expect(PICKUP_REASONS.map((r) => r.key)).toEqual(['repair', 'etc']);
+  });
+});

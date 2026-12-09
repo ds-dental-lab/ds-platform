@@ -7,7 +7,6 @@
 
 import PickupBoard from '@/components/pickup/PickupBoard';
 import PickupRequestButton from '@/components/pickup/PickupRequestButton';
-import RepairStartButton from '@/components/order/RepairPicker';
 import type { RepairableOrder } from '@/server/repositories/repair';
 
 // 지어낸 주문 — 리페어할 주문 고르는 창의 모양을 봅니다
@@ -62,7 +61,7 @@ export default async function PickupsPlayground({ searchParams }: { searchParams
         <div className="flex items-center justify-between">
           <h1 className="text-[22px] font-extrabold tracking-[-0.03em] text-[#101828]">수거</h1>
           <div className="flex items-center gap-2 text-[12.5px] text-[#667085]">
-            치과 HOME 의 단추 → <RepairStartButton demoRows={REPAIRABLE} /> <PickupRequestButton demo visit="12.10 (목) 오전" demoRepairRows={REPAIRABLE} />
+            치과 HOME 의 단추 → <PickupRequestButton demo visit="12.10 (목) 오전" demoRepairRows={REPAIRABLE} />
           </div>
         </div>
         <PickupBoard rows={q.empty ? [] : ROWS} viewerOrgId={CENTER} orderBase="/design/orders" today="2026-12-09" demo />
