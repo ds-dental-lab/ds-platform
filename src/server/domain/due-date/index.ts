@@ -81,7 +81,15 @@ export function isSaturday(date: IsoDate): boolean {
  * ★ 일요일은 둘 다 막힙니다.
  *   납기가 아니라 배송의 문제입니다. 일요일에는 물건이 안 나갑니다.
  */
-export type DueDatePolicy = 'standard' | 'free';
+/**
+ *   repair    리페어 — 3번째 영업일부터. 일반 주문보다 **하루 빠릅니다** (사용자 2026-12-09
+ *             "리페어 영업일보다 하루 빨리 해 줘"). 새로 만드는 것이 아니라 고치는 일이고,
+ *             환자가 다시 오는 날이 정해져 있어 급합니다.
+ */
+export type DueDatePolicy = 'standard' | 'free' | 'repair';
+
+/** 리페어의 최소 영업일 — 일반(4)보다 하루 빠름 */
+export const REPAIR_MIN_BUSINESS_DAY = 3;
 
 /** 고를 수 있는 가장 이른 날 */
 export function minimumDueDate(
@@ -89,7 +97,8 @@ export function minimumDueDate(
   policy: DueDatePolicy = 'standard',
   holidays: HolidayMap = {},
 ): IsoDate {
-  return policy === 'free' ? today : nthBusinessDay(today, 4, holidays);
+  if (policy === 'free') return today;
+  return nthBusinessDay(today, policy === 'repair' ? REPAIR_MIN_BUSINESS_DAY : 4, holidays);
 }
 
 /**

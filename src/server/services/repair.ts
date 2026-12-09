@@ -218,7 +218,8 @@ export async function requestRepair(input: RepairInput): Promise<RepairResult> {
   const holidays = await getHolidayMap();
   const dueDate = input.dueDate || defaultDueDate(today, holidays);
 
-  const verdict = checkDueDate(dueDate, today, 'standard', holidays);
+  // ★ 리페어는 일반 주문보다 하루 빠른 날부터 받습니다 (사용자 2026-12-09) — 화면도 같은 'repair' 로 칸을 만듭니다
+  const verdict = checkDueDate(dueDate, today, 'repair', holidays);
   if (!verdict.selectable) {
     return { ok: false, error: verdict.reason ?? '고를 수 없는 요청시한입니다' };
   }

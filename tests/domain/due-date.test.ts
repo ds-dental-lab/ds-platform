@@ -286,3 +286,17 @@ describe('nextShipDay — 일요일만 건너뜁니다', () => {
     expect(nextShipDay('2026-12-31')).toBe('2027-01-01');
   });
 });
+
+describe('리페어는 하루 빠르다 (2026-12-09)', () => {
+  it('일반은 4번째, 리페어는 3번째 영업일부터', () => {
+    // 2026-12-09 는 수요일 — 수(1) 목(2) 금(3) 월(4)
+    expect(minimumDueDate('2026-12-09', 'standard')).toBe('2026-12-14');
+    expect(minimumDueDate('2026-12-09', 'repair')).toBe('2026-12-11');
+  });
+
+  it('그 전날은 못 고르고, 일요일은 여전히 막힌다', () => {
+    expect(checkDueDate('2026-12-10', '2026-12-09', 'repair').selectable).toBe(false);
+    expect(checkDueDate('2026-12-11', '2026-12-09', 'repair').selectable).toBe(true);
+    expect(checkDueDate('2026-12-13', '2026-12-09', 'repair').selectable).toBe(false);
+  });
+});
