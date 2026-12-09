@@ -18,6 +18,7 @@ import { getPartner } from '@/server/repositories/partner';
 import { getClosedSettlement, getPeriod, billingRangeOf } from '@/server/repositories/billing';
 import { getProsthesisCatalog } from '@/server/repositories/prosthesis';
 import { invoicePartiesFor, isValidYearMonth } from '@/server/domain/billing';
+import { getCarryOver } from '@/server/repositories/invoice';
 import InvoiceSheet from '@/components/billing/InvoiceSheet';
 import PrintButton from '@/components/billing/PrintButton';
 import { createClient } from '@/lib/supabase/server';
@@ -61,6 +62,8 @@ export default async function ClinicInvoicePage({
   // 이것만 앞의 결과를 씁니다 (기간·제품)
   const { from, to } = await billingRangeOf(me.id, yearMonth, me.closingDay);
   const settlement = await getClosedSettlement(period.id, from, to, catalog);
+  // 지난달까지 미납 — 있을 때만 청구서에 한 줄 (2026-12-09)
+  const carry = await getCarryOver(me.id, yearMonth, settlement.total);
 
   const design = (data ?? { name: '디자인센터', biz_no: null, ceo_name: null, address: null }) as {
     name: string;
@@ -80,7 +83,7 @@ export default async function ClinicInvoicePage({
         </Link>
 
         <a
-          href="{`/clinic/billing/${yearMonth}/pdf`}"
+          href={`/clinic/billing/${yearMonth}/pdf`}
           className="h-9 rounded-md bg-[#1279E8] px-3.5 text-[13.5px] font-bold leading-9 text-white hover:bg-[#0F68C9]"
         >
           PDF 내려받기
@@ -111,6 +114,7 @@ export default async function ClinicInvoicePage({
           settlement={settlement}
           issuedAt={period.issuedAt}
           paidAt={period.paidAt}
+          carryOver={carry}
         />
       </div>
 

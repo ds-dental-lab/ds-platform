@@ -20,6 +20,7 @@ import { getClosedSettlement, getPeriod, billingRangeOf } from '@/server/reposit
 import { getProsthesisCatalog } from '@/server/repositories/prosthesis';
 import { invoicePartiesFor, isValidYearMonth, invoiceFileName } from '@/server/domain/billing';
 import { bankLine } from '@/server/domain/invoice';
+import { getCarryOver } from '@/server/repositories/invoice';
 import type { InvoiceSheetProps } from '@/components/billing/InvoiceSheet';
 
 type Viewer = { orgType: 'clinic' | 'design_center' | 'lab'; orgId: string; orgName: string | null };
@@ -74,6 +75,8 @@ export async function loadInvoiceDoc(
   const them = { name: party.name, bizNo: party.bizNo, ceoName: party.ceoName, address: party.address };
 
   const parties = invoicePartiesFor(party.orgType);
+  // ★ 화면(세 page.tsx)과 같은 규칙 — 치과로 가는 청구서에만 이월 미납을 적습니다
+  const carry = parties.direction === 'to_clinic' ? await getCarryOver(partyOrgId, yearMonth, settlement.total) : null;
   // ★ 기공소 청구서는 기공소가 보내는 쪽입니다
   const issuer = parties.from === 'design_center' ? us : them;
   const receiver = parties.from === 'design_center' ? them : us;
@@ -87,6 +90,7 @@ export async function loadInvoiceDoc(
       settlement,
       issuedAt: period.issuedAt,
       paidAt: period.paidAt,
+      carryOver: carry,
       // ★ 치과로 가는 청구서에만 — 기공소 청구서는 디자인센터가 주는 쪽입니다
       bank:
         parties.from === 'design_center'

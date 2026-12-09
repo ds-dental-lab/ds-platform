@@ -558,3 +558,60 @@ export function boardTotal(rows: BoardRow[]): BoardTotal {
   }
   return t;
 }
+
+// ---------- 이월 미납 — 청구서에 참고로 적는 지난달까지의 미납 (2026-12-09) ----------
+
+/**
+ * ★ **이번 달 청구 금액은 건드리지 않습니다.** 맨 위의 큰 숫자는 이번 달 것 그대로이고,
+ *   지난달까지 덜 들어온 돈은 **따로 한 줄**로 적습니다. 합쳐서 한 숫자로 찍으면
+ *   "이번 달에 이만큼 만들었다" 와 "지금 내야 할 돈" 이 섞입니다.
+ * ★ **기준일을 같이 적습니다.** 미납은 입금이 들어오면 줄어드는 살아 있는 숫자입니다.
+ *   발행한 날의 값으로 굳히지 않으므로, 언제 본 값인지가 문서에 있어야 합니다.
+ * ★ 치과로 가는 청구서에만 씁니다. 기공료(센터가 주는 돈)에는 안 붙입니다.
+ */
+export interface CarryOver {
+  /** 이 달보다 앞선 청구서들의 미납 합 */
+  amount: number;
+  /** 미납이 남은 달 — 오래된 것부터 */
+  months: string[];
+  /** 이번 달에 아직 안 들어온 돈과 합친 값 */
+  withCurrent: number;
+  /** 이 값을 본 날 (KST) */
+  asOf: string;
+}
+
+/**
+ * @param invoices     이 거래처의 발행된 청구서 (이번 달 것이 있으면 같이)
+ * @param currentTotal 이번 달이 아직 발행 전일 때 쓸 금액 — 발행됐으면 그 청구서의 미납을 씁니다
+ * @returns 앞선 달에 미납이 없으면 null — 그때는 청구서에 아무것도 안 적습니다
+ */
+export function carryOver(
+  invoices: { yearMonth: string; unpaid: number }[],
+  yearMonth: string,
+  currentTotal: number,
+  asOf: string,
+): CarryOver | null {
+  const prior = invoices
+    .filter((i) => i.yearMonth < yearMonth && i.unpaid > 0)
+    .sort((a, b) => a.yearMonth.localeCompare(b.yearMonth));
+
+  if (prior.length === 0) return null;
+
+  const amount = prior.reduce((sum, i) => sum + i.unpaid, 0);
+  const current = invoices.find((i) => i.yearMonth === yearMonth);
+
+  return {
+    amount,
+    months: [...new Set(prior.map((i) => i.yearMonth))],
+    withCurrent: amount + (current ? current.unpaid : Math.max(0, currentTotal)),
+    asOf,
+  };
+}
+
+/** '2026-09' → '9월', 해가 다르면 '2025년 12월' */
+export function carryOverMonths(months: string[], yearMonth: string): string {
+  const year = yearMonth.slice(0, 4);
+  return months
+    .map((m) => (m.slice(0, 4) === year ? `${Number(m.slice(5, 7))}월` : `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`))
+    .join(' · ');
+}

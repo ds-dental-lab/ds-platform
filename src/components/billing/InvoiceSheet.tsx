@@ -34,6 +34,7 @@ import {
   invoiceFileName,
   type InvoiceParties,
 } from '@/server/domain/billing';
+import { carryOverMonths, type CarryOver } from '@/server/domain/invoice';
 import { invoiceFont } from '@/lib/fonts';
 import PrintTitle from '@/components/billing/PrintTitle';
 import type { Settlement } from '@/server/repositories/billing';
@@ -51,6 +52,8 @@ export interface InvoiceSheetProps {
   paidAt: string | null;
   /** 입금 계좌 한 줄 — 치과로 가는 청구서에만 있습니다 */
   bank?: string | null;
+  /** 지난달까지의 미납 — 치과로 가는 청구서에만, 있을 때만 (2026-12-09) */
+  carryOver?: CarryOver | null;
 }
 
 export default function InvoiceSheet({
@@ -62,6 +65,7 @@ export default function InvoiceSheet({
   issuedAt,
   paidAt,
   bank,
+  carryOver,
 }: InvoiceSheetProps) {
   const adjusted = settlement.items.filter((i) => i.adjustment !== 0);
   const remakes = settlement.items.filter((i) => !i.billable);
@@ -135,6 +139,25 @@ export default function InvoiceSheet({
         <Sum label="수량" value={String(unitCount)} />
         <Sum label={parties.amountLabel} value={num(settlement.total)} strong />
       </section>
+
+      {/* ---------- 이월 미납 — 참고 줄 ----------
+          ★ 위의 청구 금액은 이번 달 것 그대로입니다. 지난달까지 덜 들어온 돈은 여기 따로 적습니다.
+          ★ 살아 있는 숫자라 기준일을 같이 적습니다 */}
+      {carryOver && (
+        <section className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 rounded-lg border border-[#F3D9B0] bg-[#FFFAF2] px-4 py-2.5 text-[12.5px] print:break-inside-avoid">
+          <p>
+            <span className="font-bold text-[#B25E09]">이전 미납</span>
+            <span className="ml-2 font-extrabold tabular-nums">{num(carryOver.amount)}원</span>
+            <span className="ml-2 text-[11.5px] text-[#98A2B3]">
+              {carryOverMonths(carryOver.months, yearMonth)} 청구분 · {carryOver.asOf} 기준
+            </span>
+          </p>
+          <p>
+            <span className="text-[#667085]">이번 달과 합쳐</span>
+            <span className="ml-2 font-extrabold tabular-nums">{num(carryOver.withCurrent)}원</span>
+          </p>
+        </section>
+      )}
 
       {/* ---------- 품목별 ---------- */}
       <table className="mt-5 w-full border-collapse text-[12.5px]">

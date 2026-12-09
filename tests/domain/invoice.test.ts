@@ -431,3 +431,45 @@ describe('boardRows — 한 달, 거래처마다 한 줄', () => {
     expect([t.amount, t.paid, t.unpaid]).toEqual([1_900_000, 300_000, 300_000]);
   });
 });
+
+import { carryOver, carryOverMonths } from '@/server/domain/invoice';
+
+describe('이월 미납 — 청구서의 참고 줄 (2026-12-09)', () => {
+  const rows = [
+    { yearMonth: '2026-09', unpaid: 100000 },
+    { yearMonth: '2026-10', unpaid: 0 },
+    { yearMonth: '2026-11', unpaid: 50000 },
+    { yearMonth: '2026-12', unpaid: 300000 },
+  ];
+
+  it('앞선 달의 미납만 더하고, 다 낸 달은 뺀다', () => {
+    expect(carryOver(rows, '2026-12', 300000, '2026-12-09')).toEqual({
+      amount: 150000,
+      months: ['2026-09', '2026-11'],
+      withCurrent: 450000,
+      asOf: '2026-12-09',
+    });
+  });
+
+  it('앞선 달에 미납이 없으면 아무것도 안 적는다', () => {
+    expect(carryOver(rows, '2026-09', 100000, '2026-12-09')).toBeNull();
+  });
+
+  it('이번 달이 일부 들어왔으면 남은 것만 합친다', () => {
+    const partly = rows.map((r) => (r.yearMonth === '2026-12' ? { ...r, unpaid: 120000 } : r));
+    expect(carryOver(partly, '2026-12', 300000, '2026-12-09')?.withCurrent).toBe(270000);
+  });
+
+  it('이번 달이 발행 전이면 마감 금액으로 합친다', () => {
+    const before = rows.filter((r) => r.yearMonth !== '2026-12');
+    expect(carryOver(before, '2026-12', 300000, '2026-12-09')?.withCurrent).toBe(450000);
+  });
+
+  it('뒤의 달은 세지 않는다', () => {
+    expect(carryOver(rows, '2026-11', 50000, '2026-12-09')?.amount).toBe(100000);
+  });
+
+  it('달 이름 — 해가 다르면 해를 적는다', () => {
+    expect(carryOverMonths(['2025-12', '2026-01'], '2026-02')).toBe('2025년 12월 · 1월');
+  });
+});

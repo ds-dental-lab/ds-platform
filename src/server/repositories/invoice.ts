@@ -14,7 +14,14 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { getSession } from '@/server/policies/session';
-import { summarize, type InvoiceStatus, type AdjustmentRow } from '@/server/domain/invoice';
+import {
+  summarize,
+  carryOver,
+  type CarryOver,
+  type InvoiceStatus,
+  type AdjustmentRow,
+} from '@/server/domain/invoice';
+import { todayInKst } from '@/server/domain/week';
 import type { InvoiceMethod } from '@/server/domain/invoice-method';
 
 export interface InvoiceRow {
@@ -51,6 +58,8 @@ export interface InvoiceFilter {
   fromMonth?: string;
   toMonth?: string;
   partyType?: 'clinic' | 'lab';
+  /** 한 거래처만 */
+  partyOrgId?: string;
   /** 상호 일부 */
   name?: string;
   /** 안 고르면 둘 다 */
@@ -97,6 +106,7 @@ export async function listInvoices(filter: InvoiceFilter = {}): Promise<InvoiceR
 
   if (filter.fromMonth) query = query.gte('year_month', filter.fromMonth);
   if (filter.toMonth) query = query.lte('year_month', filter.toMonth);
+  if (filter.partyOrgId) query = query.eq('party_org_id', filter.partyOrgId);
 
   const { data, error } = await query;
   if (error || !data) return [];
@@ -166,6 +176,26 @@ export async function listInvoices(filter: InvoiceFilter = {}): Promise<InvoiceR
 
     return true;
   });
+}
+
+/**
+ * 이 거래처의 지난달까지 미납 — 청구서에 참고로 적습니다 (2026-12-09).
+ *
+ * ★ 읽는 사람이 누구든 같은 셈입니다 — 센터도, 치과 자신도 (자기 청구서와 입금은 읽을 수 있습니다).
+ * ★ 못 읽으면 null. 청구서는 그 줄 없이 그대로 나갑니다 — 참고 줄 때문에 문서가 막히면 안 됩니다.
+ */
+export async function getCarryOver(
+  partyOrgId: string,
+  yearMonth: string,
+  currentTotal: number,
+): Promise<CarryOver | null> {
+  try {
+    const rows = await listInvoices({ partyOrgId, toMonth: yearMonth });
+    return carryOver(rows, yearMonth, currentTotal, todayInKst());
+  } catch (error) {
+    console.error('[invoice] 이월 미납을 못 읽었습니다', error);
+    return null;
+  }
 }
 
 /** 청구서 한 장 */

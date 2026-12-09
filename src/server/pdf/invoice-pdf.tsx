@@ -26,6 +26,7 @@ import path from 'node:path';
 import React from 'react';
 import { Document, Page, Text, View, Font, StyleSheet, renderToBuffer } from '@react-pdf/renderer';
 import { groupInvoiceLines, groupLinesByOrder, formatTeeth } from '@/server/domain/billing';
+import { carryOverMonths } from '@/server/domain/invoice';
 import type { InvoiceSheetProps } from '@/components/billing/InvoiceSheet';
 
 const FAMILY = 'NotoSansKR';
@@ -116,7 +117,7 @@ function Sum({ label, value, first = false, strong = false }: { label: string; v
 }
 
 export function InvoicePdf(props: InvoiceSheetProps) {
-  const { parties, issuer, receiver, yearMonth, settlement, issuedAt, paidAt, bank } = props;
+  const { parties, issuer, receiver, yearMonth, settlement, issuedAt, paidAt, bank, carryOver } = props;
   const adjusted = settlement.items.filter((i) => i.adjustment !== 0);
   const remakes = settlement.items.filter((i) => !i.billable);
   const lines = groupInvoiceLines(settlement.items, (id) => settlement.bridgeOf[id] ?? null);
@@ -181,6 +182,39 @@ export function InvoicePdf(props: InvoiceSheetProps) {
           <Sum label="수량" value={String(unitCount)} />
           <Sum strong label={parties.amountLabel} value={num(settlement.total)} />
         </View>
+
+        {/* ---------- 이월 미납 — 화면(InvoiceSheet)과 같은 줄 ---------- */}
+        {carryOver ? (
+          <View
+            wrap={false}
+            style={{
+              marginTop: 7,
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+              borderWidth: 0.7,
+              borderColor: '#F3D9B0',
+              backgroundColor: '#FFFAF2',
+              borderRadius: 5,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'flex-end',
+              fontSize: 9,
+            }}
+          >
+            <Text>
+              <Text style={{ fontWeight: 700, color: '#B25E09' }}>이전 미납  </Text>
+              <Text style={{ fontWeight: 700 }}>{num(carryOver.amount)}원</Text>
+              <Text style={[s.muted, { fontSize: 8 }]}>
+                {'   '}
+                {carryOverMonths(carryOver.months, yearMonth)} 청구분 · {carryOver.asOf} 기준
+              </Text>
+            </Text>
+            <Text>
+              <Text style={s.muted}>이번 달과 합쳐  </Text>
+              <Text style={{ fontWeight: 700 }}>{num(carryOver.withCurrent)}원</Text>
+            </Text>
+          </View>
+        ) : null}
 
         {/* ---------- 품목별 ---------- */}
         <View style={s.thead}>

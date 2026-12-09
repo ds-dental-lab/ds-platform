@@ -19,6 +19,7 @@ import { getPartner } from '@/server/repositories/partner';
 import { getClosedSettlement, getPeriod, billingRangeOf } from '@/server/repositories/billing';
 import { getProsthesisCatalog } from '@/server/repositories/prosthesis';
 import { invoicePartiesFor, isValidYearMonth } from '@/server/domain/billing';
+import { getCarryOver } from '@/server/repositories/invoice';
 import InvoiceSheet from '@/components/billing/InvoiceSheet';
 import InvoiceBar from '@/components/billing/InvoiceBar';
 import AutoPrint from '@/components/billing/AutoPrint';
@@ -92,6 +93,9 @@ export default async function InvoicePage({
   };
 
   // ★ 기공소 청구서는 기공소가 보내는 쪽입니다
+  // 지난달까지 미납 — 치과로 가는 청구서에만, 있을 때만 (2026-12-09)
+  const carry =
+    parties.direction === 'to_clinic' ? await getCarryOver(partner.id, yearMonth, settlement.total) : null;
   const issuer = parties.from === 'design_center' ? us : them;
   const receiver = parties.from === 'design_center' ? them : us;
 
@@ -115,7 +119,7 @@ export default async function InvoicePage({
         />
 
         <a
-          href="{`/design/billing/${partner.id}/${yearMonth}/pdf`}"
+          href={`/design/billing/${partner.id}/${yearMonth}/pdf`}
           className="h-9 rounded-md bg-[#1279E8] px-3.5 text-[13.5px] font-bold leading-9 text-white hover:bg-[#0F68C9]"
         >
           PDF 내려받기
@@ -131,6 +135,7 @@ export default async function InvoicePage({
           settlement={settlement}
           issuedAt={period.issuedAt}
           paidAt={period.paidAt}
+          carryOver={carry}
         />
       </div>
 

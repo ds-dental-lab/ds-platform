@@ -50,6 +50,7 @@ export async function GET() {
     settlement,
     issuedAt: '2026-08-13T14:13:42Z',
     paidAt: null,
+    carryOver: { amount: 385000, months: ['2026-05', '2026-06'], withCurrent: 645000, asOf: '2026-07-28' },
   });
 
   return new Response(new Uint8Array(pdf), { headers: { 'content-type': 'application/pdf' } });
