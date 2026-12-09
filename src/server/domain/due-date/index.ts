@@ -228,3 +228,24 @@ export function formatDueLabel(date: IsoDate): string {
   const names = ['일', '월', '화', '수', '목', '금', '토'];
   return `${date} (${names[getWeekday(date)]})`;
 }
+
+// ---------- 다음에 나가는 날 (HOME 의 '내일' 탭, 2026-12-09) ----------
+
+/**
+ * 오늘 다음으로 물건이 나가는 날.
+ *
+ * ★ **일요일만 건너뜁니다.** 요청시한은 토요일에도 잡을 수 있고 일요일에는 못 잡습니다
+ *   (checkDueDate). 그래서 토요일의 '내일' 은 월요일입니다 — 일요일을 보여 주면 늘 비어 있습니다.
+ * ★ 공휴일은 안 건너뜁니다. 공휴일에 요청시한이 잡힌 주문이 있으면 그날 봐야 합니다.
+ */
+export function nextShipDay(today: IsoDate): IsoDate {
+  const next = addDays(today, 1);
+  return isSunday(next) ? addDays(next, 1) : next;
+}
+
+const WEEKDAY_NAMES = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+
+/** 탭에 적을 말 — 바로 다음 날이면 '내일', 일요일을 건너뛰었으면 '월요일' */
+export function shipDayLabel(today: IsoDate, day: IsoDate): string {
+  return addDays(today, 1) === day ? '내일' : WEEKDAY_NAMES[getWeekday(day)];
+}

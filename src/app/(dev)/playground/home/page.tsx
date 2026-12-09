@@ -25,6 +25,8 @@ const BLANK: HomeSummary = {
   statusCounts: {},
   issueCounts: {},
   todayDeliveries: [],
+  nextDeliveries: [],
+  nextDay: { date: '2026-08-14', label: '내일' },
   pickups: [],
   money: { current: EMPTY_BUCKET, trend: [], basis: 'period', countBy: 'received' },
   worklist: [],
@@ -48,6 +50,10 @@ const BUSY: HomeSummary = {
     { id: '2', patientLabel: '박O영 (F/38)', clinicName: '연세치과', status: 'production' },
     { id: '3', patientLabel: '이O민 (M/29)', clinicName: '미소치과', status: 'production' },
   ],
+  nextDeliveries: [
+    { id: '4', patientLabel: '최O진 (F/61)', clinicName: '미소치과', status: 'designing' },
+  ],
+  nextDay: { date: '2026-08-14', label: '내일' },
   pickups: [
     {
       id: 'p1',

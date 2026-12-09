@@ -267,3 +267,85 @@ describe('마이너스 청구서를 낼 수 있는 청구서인가', () => {
     expect(checkCreditReason('리메이크 차감')).toEqual({ ok: true });
   });
 });
+
+// ---------- 거래처별 미납 (2026-12-09) ----------
+import { balancesByParty, totalBalance, type BalanceSource } from '@/server/domain/invoice';
+
+describe('balancesByParty — 청구서를 거래처별로 더합니다', () => {
+  const inv = (over: Partial<BalanceSource>): BalanceSource => ({
+    partyOrgId: 'a',
+    partyName: '가치과',
+    partyType: 'clinic',
+    yearMonth: '2026-10',
+    billed: 100_000,
+    paid: 0,
+    unpaid: 100_000,
+    overpaid: 0,
+    dueDate: '2026-11-10',
+    ...over,
+  });
+  const TODAY = '2026-12-09';
+
+  it('한 거래처의 여러 달을 더합니다', () => {
+    const [a] = balancesByParty(
+      [
+        inv({ yearMonth: '2026-10', dueDate: '2026-11-10' }),
+        inv({ yearMonth: '2026-11', billed: 50_000, paid: 20_000, unpaid: 30_000, dueDate: '2026-12-10' }),
+        inv({ yearMonth: '2026-09', billed: 70_000, paid: 70_000, unpaid: 0, dueDate: '2026-10-10' }),
+      ],
+      TODAY,
+    );
+    expect(a).toMatchObject({
+      invoices: 3,
+      unpaidInvoices: 2,
+      billed: 220_000,
+      paid: 90_000,
+      unpaid: 130_000,
+      overdue: 100_000, // 11-10 기한만 지났습니다
+      oldestDue: '2026-11-10',
+      oldestMonth: '2026-10', // 다 낸 9월은 '가장 오래된 미납' 이 아닙니다
+    });
+  });
+
+  it('납부기한 당일은 연체가 아닙니다', () => {
+    expect(balancesByParty([inv({ dueDate: TODAY })], TODAY)[0].overdue).toBe(0);
+    expect(balancesByParty([inv({ dueDate: '2026-12-08' })], TODAY)[0].overdue).toBe(100_000);
+  });
+
+  it('기한이 없는 청구서는 연체로 안 셉니다', () => {
+    const [a] = balancesByParty([inv({ dueDate: null })], TODAY);
+    expect([a.unpaid, a.overdue, a.oldestDue]).toEqual([100_000, 0, null]);
+  });
+
+  it('더 들어온 돈으로 다른 청구서의 미납을 지우지 않습니다', () => {
+    const [a] = balancesByParty(
+      [inv({}), inv({ yearMonth: '2026-11', paid: 130_000, unpaid: 0, overpaid: 30_000 })],
+      TODAY,
+    );
+    expect([a.unpaid, a.overpaid]).toEqual([100_000, 30_000]);
+  });
+
+  it('미납이 큰 거래처부터, 다 낸 거래처도 남깁니다', () => {
+    const rows = balancesByParty(
+      [
+        inv({ partyOrgId: 'c', partyName: '다치과', paid: 100_000, unpaid: 0 }),
+        inv({ partyOrgId: 'a', partyName: '가치과', unpaid: 10_000, paid: 90_000 }),
+        inv({ partyOrgId: 'b', partyName: '나치과' }),
+      ],
+      TODAY,
+    );
+    expect(rows.map((r) => r.partyName)).toEqual(['나치과', '가치과', '다치과']);
+    expect(totalBalance(rows)).toEqual({
+      parties: 3,
+      billed: 300_000,
+      paid: 190_000,
+      unpaid: 110_000,
+      overdue: 110_000,
+    });
+  });
+
+  it('청구서가 없으면 빈 표', () => {
+    expect(balancesByParty([], TODAY)).toEqual([]);
+    expect(totalBalance([]).unpaid).toBe(0);
+  });
+});

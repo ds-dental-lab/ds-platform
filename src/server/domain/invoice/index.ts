@@ -312,3 +312,115 @@ export function groupAdjustments(rows: AdjustmentRow[]): AdjustmentGroup[] {
   // 많이 나간 것부터 (음수라 절댓값으로 봅니다)
   return [...map.values()].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 }
+
+// ---------- 거래처별 미납 (2026-12-09) ----------
+//
+// ★★ **왜 — 청구 내역은 청구서 한 장씩입니다.** "이 치과가 지금까지 얼마를 안 냈나" 를 보려면
+//   달을 넓혀 놓고 눈으로 더해야 했습니다. 거래처가 늘면 그 일을 엑셀로 따로 하게 됩니다.
+//   (다른 기공소 장부의 '수납 관리 — 누적 잔액' 을 보고 사용자가 넣자고 한 것.)
+// ★ **새로 적는 것은 없습니다.** 이미 나간 청구서와 이미 적힌 입금을 거래처별로 더할 뿐입니다 —
+//   입금은 지금처럼 청구 내역에서 청구서마다 적습니다. 적는 자리가 둘이면 숫자가 갈립니다.
+
+export interface BalanceSource {
+  partyOrgId: string;
+  partyName: string;
+  partyType: 'clinic' | 'lab';
+  yearMonth: string;
+  billed: number;
+  paid: number;
+  unpaid: number;
+  overpaid: number;
+  dueDate: string | null;
+}
+
+export interface PartyBalance {
+  partyOrgId: string;
+  partyName: string;
+  partyType: 'clinic' | 'lab';
+  /** 나간 청구서 수 · 그중 아직 덜 들어온 것 */
+  invoices: number;
+  unpaidInvoices: number;
+  /** 누적 — 받을 돈(깎은 것 뺀 값) · 들어온 돈 · 남은 돈 */
+  billed: number;
+  paid: number;
+  unpaid: number;
+  /** 청구액보다 더 들어온 돈의 합. 미납과 서로 지우지 않습니다 — 다른 청구서의 일입니다 */
+  overpaid: number;
+  /** 납부기한이 지난 미납 */
+  overdue: number;
+  /** 덜 들어온 청구서 가운데 가장 이른 납부기한 · 가장 오래된 정산 달 */
+  oldestDue: string | null;
+  oldestMonth: string | null;
+}
+
+/**
+ * 청구서들을 거래처별로 더합니다.
+ *
+ * ★ **납부기한 당일은 연체가 아닙니다.** 그날까지 내면 되는 날입니다.
+ * ★ 순서 — 미납이 큰 거래처부터, 같으면 이름순. 다 낸 거래처도 **빼지 않습니다**:
+ *   "이 치과는 깨끗하다" 도 이 표가 답할 질문입니다.
+ * ★ 더 들어온 돈(overpaid)으로 다른 청구서의 미납을 지우지 않습니다. 어느 청구서에 붙일지는
+ *   사람이 정할 일이고, 조용히 상계하면 청구 내역의 숫자와 달라집니다.
+ */
+export function balancesByParty(rows: BalanceSource[], today: string): PartyBalance[] {
+  const byParty = new Map<string, PartyBalance>();
+
+  for (const row of rows) {
+    let b = byParty.get(row.partyOrgId);
+    if (!b) {
+      b = {
+        partyOrgId: row.partyOrgId,
+        partyName: row.partyName,
+        partyType: row.partyType,
+        invoices: 0,
+        unpaidInvoices: 0,
+        billed: 0,
+        paid: 0,
+        unpaid: 0,
+        overpaid: 0,
+        overdue: 0,
+        oldestDue: null,
+        oldestMonth: null,
+      };
+      byParty.set(row.partyOrgId, b);
+    }
+
+    b.invoices += 1;
+    b.billed += row.billed;
+    b.paid += row.paid;
+    b.unpaid += row.unpaid;
+    b.overpaid += row.overpaid;
+
+    if (row.unpaid > 0) {
+      b.unpaidInvoices += 1;
+      if (row.dueDate && row.dueDate < today) b.overdue += row.unpaid;
+      if (row.dueDate && (b.oldestDue === null || row.dueDate < b.oldestDue)) b.oldestDue = row.dueDate;
+      if (b.oldestMonth === null || row.yearMonth < b.oldestMonth) b.oldestMonth = row.yearMonth;
+    }
+  }
+
+  return [...byParty.values()].sort(
+    (a, b) => b.unpaid - a.unpaid || a.partyName.localeCompare(b.partyName, 'ko'),
+  );
+}
+
+export interface BalanceTotal {
+  parties: number;
+  billed: number;
+  paid: number;
+  unpaid: number;
+  overdue: number;
+}
+
+export function totalBalance(rows: PartyBalance[]): BalanceTotal {
+  return rows.reduce(
+    (t, r) => ({
+      parties: t.parties + 1,
+      billed: t.billed + r.billed,
+      paid: t.paid + r.paid,
+      unpaid: t.unpaid + r.unpaid,
+      overdue: t.overdue + r.overdue,
+    }),
+    { parties: 0, billed: 0, paid: 0, unpaid: 0, overdue: 0 },
+  );
+}

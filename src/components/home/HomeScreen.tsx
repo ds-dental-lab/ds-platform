@@ -40,6 +40,7 @@ import { ISSUE_META, type IssueType } from '@/server/domain/order-list';
 import MoneyTrend from '@/components/home/MoneyTrend';
 import { PICKUP_KIND_LABEL, PICKUP_STATUS_LABEL } from '@/lib/format/pickup';
 import { WORK_LABEL, WORK_SECTORS, homeLeftLayout } from '@/server/domain/worklist';
+import DeliveryCard from '@/components/home/DeliveryCard';
 import RetentionNudge from '@/components/home/RetentionNudge';
 import StorageBar from '@/components/home/StorageBar';
 import type { RetentionNudge as Nudge } from '@/server/repositories/retention';
@@ -351,38 +352,15 @@ export default function HomeScreen({
         )}
       </div>
 
-      {/* ================= 가운데 — 오늘 배송 예정 ================= */}
+      {/* ================= 가운데 — 배송 예정 (오늘 · 내일) ================= */}
       <Card>
-        <div className="flex items-center">
-          <h2 className="text-[14px] font-bold tracking-tight text-[#1A2130]">오늘 배송 예정</h2>
-          <Link
-            href={path.deliveries}
-            className="ml-auto text-[13.5px] text-[#4A5567] hover:text-[#1279E8]"
-          >
-            배송 일정확인하러 가기 ›
-          </Link>
-        </div>
-
-        {summary.todayDeliveries.length === 0 ? (
-          <Empty>오늘 배송 예정인 케이스가 없습니다.</Empty>
-        ) : (
-          <ul className="mt-3 divide-y divide-[#F0F2F5]">
-            {summary.todayDeliveries.map((row) => (
-              <li key={row.id}>
-                <Link
-                  href={`${path.orders}/${row.id}`}
-                  className="flex items-center gap-3 py-2.5 text-[14px] hover:bg-[#F8F9FB]"
-                >
-                  <span className="text-[#98A2B3]">{row.clinicName}</span>
-                  <b className="font-semibold text-[#1A2130]">{row.patientLabel}</b>
-                  <span className="ml-auto text-[13px] text-[#4A5567]">
-                    {STATUS_LABEL[row.status]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DeliveryCard
+          today={summary.todayDeliveries}
+          next={summary.nextDeliveries}
+          nextLabel={summary.nextDay.label}
+          ordersPath={path.orders}
+          deliveriesPath={path.deliveries}
+        />
       </Card>
 
       {/* ================= 오른쪽 ================= */}

@@ -18,6 +18,8 @@ const TABS = [
   { href: '/design/billing', label: '정산' },
   { href: '/design/billing/invoices', label: '청구 내역' },
   { href: '/design/billing/payments', label: '정산 내역' },
+  // ★ 거래처별로 더한 것 (2026-12-09) — 적는 자리가 아니라 보는 자리입니다
+  { href: '/design/billing/balances', label: '거래처별 미납' },
   { href: '/design/billing/adjustments', label: '조정 내역' },
 ];
 

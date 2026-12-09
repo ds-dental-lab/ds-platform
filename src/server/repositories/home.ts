@@ -30,6 +30,7 @@ import {
 } from '@/server/domain/worklist';
 import { listNotices, type NoticeRow } from '@/server/repositories/notice';
 import { pickupStillListed, pickupWaiting } from '@/server/domain/pickup';
+import { nextShipDay, shipDayLabel } from '@/server/domain/due-date';
 import type { OrderStatus, Sector } from '@/server/domain/order-status';
 import { inIssueFilter, pickIssue, type IssueType } from '@/server/domain/order-list';
 
@@ -96,6 +97,10 @@ export interface HomeSummary {
   issueCounts: Record<string, number>;
   /** 오늘 나가야 하는 건 */
   todayDeliveries: HomeDelivery[];
+  /** 다음에 나가는 날(일요일은 건너뜀)의 건 — '내일' 탭 (2026-12-09) */
+  nextDeliveries: HomeDelivery[];
+  /** 그 날짜와 탭에 적을 말 ('내일' · '월요일') */
+  nextDay: { date: string; label: string };
   /** 아직 안 가져간 수거 */
   pickups: HomePickup[];
   /** 왼쪽 위 금액 카드. 세는 기준이 섹터마다 다릅니다 (home-money) */
@@ -186,6 +191,8 @@ export async function getHomeSummary(): Promise<HomeSummary> {
   const statusCounts: Record<string, number> = {};
   const issueCounts: Record<string, number> = {};
   const todayDeliveries: HomeDelivery[] = [];
+  const nextDeliveries: HomeDelivery[] = [];
+  const nextDate = nextShipDay(today);
   const worklist: HomeWork[] = [];
 
   for (const row of rows) {
@@ -211,8 +218,8 @@ export async function getHomeSummary(): Promise<HomeSummary> {
       }
     }
 
-    if (row.due_date === today) {
-      todayDeliveries.push({
+    if (row.due_date === today || row.due_date === nextDate) {
+      (row.due_date === today ? todayDeliveries : nextDeliveries).push({
         id: row.id,
         patientLabel: row.patient_label,
         clinicName: row.clinic?.name ?? '',
@@ -266,6 +273,8 @@ export async function getHomeSummary(): Promise<HomeSummary> {
     statusCounts,
     issueCounts,
     todayDeliveries,
+    nextDeliveries,
+    nextDay: { date: nextDate, label: shipDayLabel(today, nextDate) },
     pickups: await pickups,
     money: await money,
     worklist: mine,

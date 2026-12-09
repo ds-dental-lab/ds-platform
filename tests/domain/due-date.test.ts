@@ -261,3 +261,28 @@ describe('고치기 전과 같은 날짜인가 (2026-11-13)', () => {
     expect(sameDueDate('2026-11-16', null)).toBe(false);
   });
 });
+
+// ---------- 다음에 나가는 날 (HOME '내일' 탭, 2026-12-09) ----------
+import { nextShipDay, shipDayLabel } from '@/server/domain/due-date';
+
+describe('nextShipDay — 일요일만 건너뜁니다', () => {
+  it('평일의 다음 날은 내일', () => {
+    expect(nextShipDay('2026-12-09')).toBe('2026-12-10'); // 수 → 목
+    expect(shipDayLabel('2026-12-09', '2026-12-10')).toBe('내일');
+  });
+  it('금요일의 다음은 토요일 — 토요일에도 요청시한이 잡힙니다', () => {
+    expect(nextShipDay('2026-12-11')).toBe('2026-12-12');
+    expect(shipDayLabel('2026-12-11', '2026-12-12')).toBe('내일');
+  });
+  it('토요일의 다음은 월요일이고 탭 이름도 월요일', () => {
+    expect(nextShipDay('2026-12-12')).toBe('2026-12-14');
+    expect(shipDayLabel('2026-12-12', '2026-12-14')).toBe('월요일');
+  });
+  it('일요일에 열어도 월요일', () => {
+    expect(nextShipDay('2026-12-13')).toBe('2026-12-14');
+    expect(shipDayLabel('2026-12-13', '2026-12-14')).toBe('내일');
+  });
+  it('달과 해를 넘깁니다', () => {
+    expect(nextShipDay('2026-12-31')).toBe('2027-01-01');
+  });
+});
