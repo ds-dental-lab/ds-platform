@@ -121,6 +121,7 @@ export default function LandingPage({ loggedIn }: { loggedIn: boolean }) {
       <Flow />
       <Products />
       <Platform />
+      <Backing />
       <Faq />
       <Contact />
       <Footer />
@@ -551,6 +552,65 @@ const FAQ: { q: string; a: string }[] = [
     a: '수가표를 먼저 받아 보시고, 가입 신청을 하시면 확인 후 승인해 드립니다. 승인되면 주문 화면이 바로 열립니다.',
   },
 ];
+
+// ---------- 지원 기관 ----------
+/**
+ * ★ 로고 셋은 덴플로우가 참여한 창업 지원 프로그램을 **주관하는 기관**입니다 (사용자 확인 2026-12-09).
+ *   프로그램 이름은 사용자 결정으로 적지 않습니다 ("모두의창업은 빼줘"). 다시 적게 되면 증명서의 말
+ *   그대로 — '선정'·'파이널 진출'·'파트너'·'협력' 같은 말은 증명서에 없습니다.
+ * ★ 파일은 각 기관 홈페이지의 공식 CI 입니다 — mss.go.kr(MI 소개) · kised.or.kr(CI 소개) · semas.or.kr(CI소개).
+ *   **모양·색·비율 그대로** 줄이기만 했습니다. 자르거나 색을 바꾸지 마세요.
+ *   (소진공 것은 안내서 PDF 에서 뽑으며 치수 안내선만 지웠습니다.)
+ * ★ 로고가 흰 바탕 그림이라 이 구역은 **흰 바탕**입니다.
+ * ★ 높이는 로고마다 다릅니다 — 글자 크기가 서로 비슷해 보이게 맞춘 값입니다.
+ */
+const BACKING: { name: string; src: string; width: number; height: number; size: string }[] = [
+  { name: '중소벤처기업부', src: '/site/mss.png', width: 715, height: 144, size: 'h-[34px] sm:h-[40px]' },
+  { name: '창업진흥원', src: '/site/kised.png', width: 722, height: 144, size: 'h-[38px] sm:h-[44px]' },
+  { name: '소상공인시장진흥공단', src: '/site/semas.png', width: 955, height: 144, size: 'h-[36px] sm:h-[42px]' },
+];
+
+/** 띠 한 묶음에 로고 셋을 몇 번 되풀이하나 — 넓은 화면에서도 빈 데가 없게 */
+const BACKING_REPEAT = 3;
+
+function Backing() {
+  const group = (hidden: boolean) => (
+    <ul aria-hidden={hidden || undefined} className="flex shrink-0 items-center">
+      {Array.from({ length: BACKING_REPEAT }, (_, n) =>
+        BACKING.map((b) => (
+          // ★ 사이 띄움은 gap 이 아니라 **안쪽 여백** — 두 묶음의 이음매도 같은 간격이 됩니다
+          <li key={`${n}-${b.name}`} className="px-8 py-2 sm:px-11" aria-hidden={n > 0 || undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 작은 고정 그림, 최적화 길을 태울 까닭이 없습니다 */}
+            <img
+              src={b.src}
+              alt={hidden || n > 0 ? '' : b.name}
+              width={b.width}
+              height={b.height}
+              loading="lazy"
+              className={`w-auto max-w-none ${b.size}`}
+            />
+          </li>
+        )),
+      )}
+    </ul>
+  );
+  return (
+    <section className="border-t border-[#E3E8EB] bg-white">
+      <div className="py-14 text-center sm:py-16">
+        <p data-reveal className="text-[12.5px] font-bold tracking-[0.28em] text-[#6B7C8D]">
+          지원 기관
+        </p>
+        {/* ★ 흐르는 띠 — 같은 묶음 둘을 이어 붙여 이음매 없이 돕니다 (globals.css 의 backing-*) */}
+        <div data-reveal style={{ transitionDelay: '80ms' }} className="backing-belt mx-auto mt-8 max-w-[1120px]">
+          <div className="backing-track">
+            {group(false)}
+            {group(true)}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function Faq() {
   return (
