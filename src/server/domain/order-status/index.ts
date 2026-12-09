@@ -671,8 +671,9 @@ export interface RepairReason {
 }
 
 export const REPAIR_REASONS: RepairReason[] = [
-  { code: 'contact_mesial', label: '근심(Mesial) 컨텍 에딩' },
-  { code: 'contact_distal', label: '원심(Distal) 컨텍 에딩' },
+  // ★ '에딩' → '추가' (사용자 2026-12-09). 코드는 그대로 — 통계가 코드로 셉니다.
+  { code: 'contact_mesial', label: '근심 컨택 추가' },
+  { code: 'contact_distal', label: '원심 컨택 추가' },
   { code: 'occlusion_high', label: '교합 높음' },
   { code: 'occlusion_low', label: '교합 낮음' },
   { code: 'etc', label: '기타', freeText: true },

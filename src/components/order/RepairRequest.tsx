@@ -24,7 +24,7 @@ import {
   type OrderStatus,
   type Sector,
 } from '@/server/domain/order-status';
-import DueDatePicker from '@/components/order/DueDatePicker';
+import DueDayTiles from '@/components/order/DueDayTiles';
 import type { HolidayMap } from '@/server/domain/holiday';
 import type { IsoDate } from '@/server/domain/week';
 import type { OrderDetailItem } from '@/server/repositories/order';
@@ -71,7 +71,8 @@ export default function RepairRequest({
   const [saving, setSaving] = useState(false);
 
   const [open, setOpen] = useState(autoOpen);
-  const [selected, setSelected] = useState<string[]>([]);
+  // ★ 하나뿐이면 미리 골라 둡니다
+  const [selected, setSelected] = useState<string[]>(items.length === 1 ? [items[0].id] : []);
   /** 고른 증상들. 대부분 이 다섯 가지로 끝납니다 */
   const [reasons, setReasons] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
@@ -158,170 +159,137 @@ export default function RepairRequest({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-6">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6">
-            <h3 className="text-base font-bold">리페어 요청</h3>
-            <p className="mt-1 text-sm text-gray-500">
-              고칠 보철물과 증상을 고르면 바로 접수됩니다.
-            </p>
-
-            <div className="mt-4">
-              <p className="mb-2 text-[14px] font-semibold text-gray-600">
-                고칠 보철물
-                {selected.length > 0 && (
-                  <span className="ml-2 font-normal text-gray-400">
-                    {selected.length}개 선택
-                  </span>
-                )}
-              </p>
-
-              {items.length === 0 ? (
-                <p className="rounded border border-gray-200 px-3 py-4 text-center text-[14px] text-gray-400">
-                  보철물이 없습니다.
-                </p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {items.map((item) => {
-                    const checked = selected.includes(item.id);
-
-                    return (
-                      <li key={item.id}>
-                        <button
-                          onClick={() => toggle(item.id)}
-                          className={
-                            'flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left ' +
-                            (checked
-                              ? 'border-amber-500 bg-amber-50'
-                              : 'border-gray-200 hover:border-gray-400')
-                          }
-                        >
-                          <span
-                            className={
-                              'grid h-4 w-4 shrink-0 place-items-center rounded border text-[10px] font-bold text-white ' +
-                              (checked
-                                ? 'border-amber-600 bg-amber-600'
-                                : 'border-gray-300 bg-white')
-                            }
-                          >
-                            {checked ? '✓' : ''}
-                          </span>
-
-                          <span className="font-mono text-[14px] font-semibold text-gray-900">
-                            {item.is_pontic ? 'X' : item.tooth_number}
-                          </span>
-
-                          <span className="text-[14px] text-gray-600">
-                            {buildAbbr(prosthesisCatalog, item.type_code, item.material_code)}
-                          </span>
-
-                          {item.slot === 2 && (
-                            <span className="rounded bg-gray-100 px-1.5 text-[11px] text-gray-500">
-                              중복 2
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            {/*
-              ★ 다섯 가지가 거의 전부입니다 (사용자 경험).
-                자유 입력만 두면 같은 문제를 사람마다 다르게 적습니다 —
-                '컨택 타이트' · '인접면 조정' · '옆 이랑 껴요' 가 다 같은 말입니다.
-                버튼으로 두면 기공소가 바로 알아보고 나중에 세어 볼 수도 있습니다.
-            */}
-            <div className="mt-4">
-              <p className="mb-2 text-[14px] font-semibold text-gray-600">
-                증상
-                <span className="ml-2 font-normal text-gray-400">여러 개 고를 수 있습니다</span>
-              </p>
-
-              <div className="flex flex-wrap gap-1.5">
-                {REPAIR_REASONS.map((reason) => {
-                  const on = reasons.includes(reason.code);
-
-                  return (
-                    <button
-                      key={reason.code}
-                      type="button"
-                      onClick={() => toggleReason(reason.code)}
-                      className={
-                        'rounded-md border px-3 py-2 text-[14px] font-semibold ' +
-                        (on
-                          ? 'border-amber-500 bg-amber-50 text-amber-800'
-                          : 'border-gray-200 text-gray-600 hover:border-gray-400')
-                      }
-                    >
-                      {reason.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* '기타' 를 골랐을 때만 손으로 적습니다 */}
-            {reasons.includes('etc') && (
-              <div className="mt-3">
-                <label className="mb-1.5 block text-[14px] font-semibold text-gray-600">
-                  기타 내용
-                </label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  placeholder="무엇이 문제인지 적어 주세요. 작업하는 사람이 그대로 봅니다."
-                  className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
-                />
-              </div>
-            )}
-
-            {/*
-              ★ 리페어에도 시한이 필요합니다.
-                전에는 기본값을 조용히 박았습니다. 그런데 리페어는 대개
-                급합니다 — 환자가 다시 오는 날이 정해져 있습니다.
-            */}
-            <div className="mt-4">
-              <label className="mb-1.5 block text-[14px] font-semibold text-gray-600">
-                요청시한
-              </label>
-              <DueDatePicker
-                value={dueDate}
-                today={today}
-                policy="free"
-                holidays={holidays}
-                onChange={setDueDate}
-              />
-            </div>
-
-            {/* ★ 기공소가 알림을 받고 택배사에 수동 접수하는 구조라,
-                치과에게 실제 수거 시점을 미리 알려 줍니다 */}
-            <p className="mt-4 rounded border border-blue-200 bg-blue-50 px-4 py-2.5 text-[14px] text-blue-800">
-              {PICKUP_NOTICE}
-            </p>
-
-            {error && (
-              <p className="mt-3 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-[14px] text-red-700">
-                {error}
-              </p>
-            )}
-
-            <div className="mt-5 flex justify-end gap-2">
+        /*
+          ★ 모양을 다시 짰습니다 (사용자 2026-12-09 — "사용하기 너무 불편한데? 잘리고, 세련돼 보이지도 않고").
+            · 달력이 창 안에서 아래로 펼쳐지며 잘렸습니다 → **날짜를 칸으로 늘어놓아** 누르면 끝나게.
+            · 창 전체가 스크롤되어 단추가 화면 밖에 있었습니다 → 머리와 꼬리는 붙박이, 가운데만 움직임.
+            · 보철물이 하나뿐이면 미리 골라 둡니다 — 고를 것이 없는데 누르게 하지 않습니다.
+        */
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={REPAIR_HELP.title}>
+          <div className="flex max-h-[min(720px,92vh)] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl bg-white">
+            {/* ---------- 머리 ---------- */}
+            <div className="flex items-center px-6 pb-1 pt-5">
+              <h3 className="flex-1 text-[18px] font-extrabold tracking-[-0.03em] text-[#101828]">{REPAIR_HELP.title}</h3>
               <button
+                type="button"
                 onClick={() => setOpen(false)}
                 disabled={busy}
-                className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50"
+                aria-label="닫기"
+                className="-mr-2 grid h-8 w-8 place-items-center rounded-full text-[#98A2B3] hover:bg-[#F2F4F7] hover:text-[#101828]"
               >
-                취소
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M2 2l10 10M12 2 2 12" />
+                </svg>
               </button>
+            </div>
+
+            {/* ---------- 몸 — 여기만 움직입니다 ---------- */}
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-5 pt-4">
+              <section>
+                <Label>고칠 보철물</Label>
+                {items.length === 0 ? (
+                  <p className="rounded-xl bg-[#F2F4F7] px-3 py-4 text-center text-[13.5px] text-[#98A2B3]">보철물이 없습니다.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {items.map((item) => {
+                      const checked = selected.includes(item.id);
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={checked}
+                          onClick={() => toggle(item.id)}
+                          className={
+                            'flex h-[52px] items-center gap-2.5 rounded-xl px-3.5 text-left transition-colors ' +
+                            (checked ? 'bg-[#1279E8] text-white' : 'bg-[#F2F4F7] text-[#101828] hover:bg-[#E7EAEF]')
+                          }
+                        >
+                          <b className="text-[17px] font-extrabold tabular-nums tracking-[-0.02em]">
+                            {item.is_pontic ? 'X' : item.tooth_number}
+                          </b>
+                          <span className={'text-[12.5px] ' + (checked ? 'text-white/80' : 'text-[#667085]')}>
+                            {buildAbbr(prosthesisCatalog, item.type_code, item.material_code)}
+                            {item.slot === 2 && ' · 중복 2'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/*
+                ★ 다섯 가지가 거의 전부입니다 (사용자 경험).
+                  자유 입력만 두면 같은 문제를 사람마다 다르게 적습니다 —
+                  '컨택 타이트' · '인접면 조정' · '옆 이랑 껴요' 가 다 같은 말입니다.
+                  버튼으로 두면 기공소가 바로 알아보고 나중에 세어 볼 수도 있습니다.
+              */}
+              <section>
+                <Label hint="여러 개 가능">증상</Label>
+                <div className="flex flex-wrap gap-2">
+                  {REPAIR_REASONS.map((reason) => {
+                    const on = reasons.includes(reason.code);
+
+                    return (
+                      <button
+                        key={reason.code}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => toggleReason(reason.code)}
+                        className={
+                          'h-10 rounded-full px-4 text-[13.5px] font-semibold transition-colors ' +
+                          (on ? 'bg-[#1279E8] text-white' : 'bg-[#F2F4F7] text-[#344054] hover:bg-[#E7EAEF]')
+                        }
+                      >
+                        {reason.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* '기타' 를 골랐을 때만 손으로 적습니다 */}
+                {reasons.includes('etc') && (
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={2}
+                    autoFocus
+                    placeholder="무엇이 문제인지 적어 주세요"
+                    className="mt-2.5 w-full resize-none rounded-xl bg-[#F2F4F7] px-3.5 py-2.5 text-[14px] outline-none placeholder:text-[#98A2B3] focus:bg-white focus:shadow-[inset_0_0_0_1.5px_#1279E8]"
+                  />
+                )}
+              </section>
+
+              {/*
+                ★ 리페어에도 시한이 필요합니다. 리페어는 대개 급합니다 — 환자가 다시 오는 날이 정해져 있습니다.
+                ★ 달력을 펼치지 않습니다. 가까운 날을 칸으로 늘어놓고, 모자라면 더 불러옵니다.
+              */}
+              <section>
+                <DueDayTiles value={dueDate} today={today} policy="free" holidays={holidays} onChange={setDueDate} />
+              </section>
+            </div>
+
+            {/* ---------- 꼬리 — 늘 보입니다 ---------- */}
+            <div className="border-t border-[#F0F2F5] px-6 pb-5 pt-3.5">
+              {error && <p className="mb-2.5 rounded-lg bg-[#FEF3F2] px-3 py-2 text-[13px] text-[#B42318]">{error}</p>}
+
+              {/* 언제 가지러 오는지 — 수거 요청 창과 같은 글입니다 */}
+              <p className="mb-2.5 text-center text-[12px] text-[#98A2B3]">{PICKUP_NOTICE}</p>
+
               <button
+                type="button"
                 onClick={handleSubmit}
                 disabled={busy || selected.length === 0 || reasons.length === 0}
-                className="rounded bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                className="h-12 w-full rounded-xl bg-[#1279E8] text-[15px] font-bold text-white hover:bg-[#0F6BD0] disabled:bg-[#E4E7EC] disabled:text-[#98A2B3]"
               >
-                {busy ? '처리 중…' : '리페어 요청'}
+                {busy
+                  ? '접수하는 중…'
+                  : selected.length === 0
+                    ? '고칠 보철물을 골라 주세요'
+                    : reasons.length === 0
+                      ? '증상을 골라 주세요'
+                      : '수정 요청'}
               </button>
             </div>
           </div>
@@ -330,3 +298,13 @@ export default function RepairRequest({
     </>
   );
 }
+
+function Label({ children, hint }: { children: React.ReactNode; hint?: string }) {
+  return (
+    <p className="mb-2.5 flex items-baseline justify-between">
+      <span className="text-[13.5px] font-bold text-[#101828]">{children}</span>
+      {hint && <span className="text-[12px] text-[#98A2B3] tabular-nums">{hint}</span>}
+    </p>
+  );
+}
+

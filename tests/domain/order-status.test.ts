@@ -371,13 +371,13 @@ describe('리페어 사유', () => {
   it('다섯 가지가 있고 기타만 손으로 적는다', () => {
     expect(REPAIR_REASONS).toHaveLength(5);
     expect(REPAIR_REASONS.filter((r) => r.freeText)).toHaveLength(1);
-    expect(REPAIR_REASONS[0].label).toBe('근심(Mesial) 컨텍 에딩');
+    expect(REPAIR_REASONS[0].label).toBe('근심 컨택 추가');
   });
 
   // ★ 코드가 아니라 사람 말로 저장합니다 — 기공작업지시서에 그대로 실립니다
   it('★ 고른 것을 기공소가 읽을 한 줄로 만든다', () => {
     expect(buildRepairNote(['contact_mesial', 'occlusion_high'], '')).toBe(
-      '근심(Mesial) 컨텍 에딩 · 교합 높음',
+      '근심 컨택 추가 · 교합 높음',
     );
   });
 

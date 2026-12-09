@@ -33,7 +33,7 @@ import { uploadOrderFiles } from '@/lib/upload';
 import UploadToast, { type UploadState } from '@/components/order/UploadToast';
 import ScanDropZone from '@/components/order/ScanDropZone';
 import ShadeDialog from '@/components/order/ShadeDialog';
-import DueDatePicker from '@/components/order/DueDatePicker';
+import DueDayTiles from '@/components/order/DueDayTiles';
 import type { HolidayMap } from '@/server/domain/holiday';
 import ToothPickRow from '@/components/dental/ToothChart/ToothPickRow';
 import { getMaterials, type ProsthesisCatalog, changeOptions, specLabel } from '@/server/domain/prosthesis';
@@ -222,46 +222,35 @@ export default function RemakeRequest({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-6">
-          <div className="flex max-h-[92vh] w-full max-w-[880px] flex-col rounded-xl bg-white shadow-xl">
-            <div className="flex items-center gap-2.5 px-6 pb-2 pt-5">
-              <h3 className="text-[17px] font-extrabold tracking-[-0.035em] text-[#1A2130]">
-                리메이크 요청
-              </h3>
+        /* ★ 리페어 창과 같은 모양 (사용자 2026-12-09 — "재제작 창도 같은 모양으로 맞춰").
+             머리·꼬리 붙박이, 날짜는 칸, 고른 것은 파랗게 채움, 끝 단추는 폭 가득 하나. */
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={REMAKE_HELP.title}>
+          <div className="flex max-h-[min(860px,92vh)] w-full max-w-[880px] flex-col overflow-hidden rounded-2xl bg-white">
+            <div className="flex items-center px-6 pb-1 pt-5">
+              <h3 className="flex-1 text-[18px] font-extrabold tracking-[-0.03em] text-[#101828]">{REMAKE_HELP.title}</h3>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
+                disabled={busy}
                 aria-label="닫기"
-                className="grid h-7 w-7 place-items-center rounded text-[#98A2B3] hover:bg-[#F4F6F9]"
+                className="-mr-2 grid h-8 w-8 place-items-center rounded-full text-[#98A2B3] hover:bg-[#F2F4F7] hover:text-[#101828]"
               >
-                ✕
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M2 2l10 10M12 2 2 12" />
+                </svg>
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-3">
+            <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 pb-5 pt-4">
               {/* ---------- ① 치식 ---------- */}
               <section>
-                <SectionTitle no="①">다시 만들 치식을 선택하세요</SectionTitle>
+                <SectionTitle hint={chosen.length > 0 ? `${chosen.length}개 선택` : undefined}>다시 만들 치아</SectionTitle>
 
                 <ToothPickRow
                   available={availableTeeth}
                   selected={picked}
                   onToggle={toggleTooth}
                 />
-
-                <p className="mt-2 text-[13.5px] text-[#4A5567]">
-                  {chosen.length === 0 ? (
-                    <span className="text-[#C4383A]">치식을 하나 이상 골라 주세요</span>
-                  ) : (
-                    <>
-                      <b className="font-bold">{chosen.length}개 치식 선택됨</b>
-                      <span className="text-[#98A2B3]">
-                        {' '}
-                        — 필요하면 아래에서 보철과 쉐이드를 바꿀 수 있습니다
-                      </span>
-                    </>
-                  )}
-                </p>
 
                 {/* 고른 치아별로 보철·쉐이드 */}
                 {chosen.length > 0 && (
@@ -282,9 +271,9 @@ export default function RemakeRequest({
                       return (
                         <div
                           key={item.id}
-                          className="flex flex-wrap items-end gap-3 rounded-lg border border-[#E8EBF0] px-4 py-3"
+                          className="flex flex-wrap items-end gap-3 rounded-xl bg-[#F7F8FA] px-3.5 py-3"
                         >
-                          <span className="grid h-[38px] w-[46px] shrink-0 place-items-center rounded-md bg-[#F4F6F9] text-[14px] font-bold tabular-nums text-[#1A2130]">
+                          <span className="grid h-10 w-[46px] shrink-0 place-items-center rounded-lg bg-[#1279E8] text-[15px] font-extrabold tabular-nums text-white">
                             {item.tooth_number}
                           </span>
 
@@ -312,7 +301,7 @@ export default function RemakeRequest({
                                 const [t, m] = e.target.value.split('|');
                                 patch(item.id, { typeCode: t, materialCode: m });
                               }}
-                              className="h-10 w-full rounded-md border border-[#DDE2EA] px-2.5 text-[14px] outline-none focus:border-[#1279E8]"
+                              className="h-10 w-full rounded-lg border border-[#E1E5EB] bg-white px-2.5 text-[14px] outline-none focus:border-[#1279E8]"
                             >
                               {/*
                                 ★ '그대로' 옆에 **지금 무엇인지**를 적습니다
@@ -355,7 +344,7 @@ export default function RemakeRequest({
                             <button
                               type="button"
                               onClick={() => setShadeFor(item)}
-                              className="h-10 w-full rounded-md border border-[#DDE2EA] px-2.5 text-left text-[14px] hover:border-[#1279E8]"
+                              className="h-10 w-full rounded-lg border border-[#E1E5EB] bg-white px-2.5 text-left text-[14px] hover:border-[#1279E8]"
                             >
                               {d.shade ? (
                                 <b className="font-semibold text-[#1279E8]">{shadeText}</b>
@@ -372,7 +361,7 @@ export default function RemakeRequest({
 
                 {/* ★ 사양을 올리면 리메이크라도 그 차이는 받습니다 */}
                 {specChanged && (
-                  <p className="mt-2.5 rounded-md border border-[#F5D9A8] bg-[#FDF6E8] px-3.5 py-2.5 text-[13.5px] font-semibold text-[#8A5A00]">
+                  <p className="mt-2.5 rounded-lg bg-[#FFFAEB] px-3.5 py-2.5 text-[13px] text-[#93570B]">
                     보철을 바꾸면 원래 주문과의 <b>차액이 청구</b>됩니다. 리메이크 자체는 청구되지
                     않습니다.
                   </p>
@@ -381,37 +370,32 @@ export default function RemakeRequest({
 
               {/* ---------- ② 요청시한 ---------- */}
               <section>
-                <SectionTitle no="②">요청시한</SectionTitle>
-                <DueDatePicker value={dueDate} today={today} holidays={holidays} onChange={setDueDate} />
-                <p className="mt-2 text-[13.5px] text-[#98A2B3]">
-                  일반 주문과 같은 기준입니다. 기본값은 주문일 포함 워킹데이 5일째입니다.
-                </p>
+                {/* 일반 주문과 같은 기준 — 고를 수 없는 날은 칸이 없습니다 */}
+                <DueDayTiles value={dueDate} today={today} holidays={holidays} onChange={setDueDate} />
               </section>
 
               {/* ---------- ③ 스캔 데이터 ---------- */}
               <section>
-                <SectionTitle no="③">스캔 데이터</SectionTitle>
+                <SectionTitle>스캔 데이터</SectionTitle>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <ScanCard
                     on={scanMode === 'reuse'}
                     disabled={scanFiles.length === 0}
                     onClick={() => setScanMode('reuse')}
-                    icon={<ReuseIcon />}
-                    title="이전 스캔 그대로 사용"
+                    title="이전 스캔 그대로"
                     desc={
                       scanFiles.length > 0
-                        ? `${scanFiles.length}개 파일 재사용`
-                        : '원주문에 스캔 파일이 없습니다'
+                        ? `파일 ${scanFiles.length}개`
+                        : '원래 주문에 스캔이 없습니다'
                     }
                   />
 
                   <ScanCard
                     on={scanMode === 'new'}
                     onClick={() => setScanMode('new')}
-                    icon={<UploadIcon />}
-                    title="새로 촬영해서 올리기"
-                    desc="파일을 선택하거나 끌어 놓으세요"
+                    title="새로 촬영"
+                    desc="파일을 올립니다"
                   />
                 </div>
 
@@ -421,45 +405,42 @@ export default function RemakeRequest({
                   </div>
                 )}
 
-                {!hasFiles && (
-                  <p className="mt-2 text-[13px] text-[#C4383A]">
-                    이전 스캔을 쓰거나 새 파일을 올려주세요.
-                  </p>
-                )}
               </section>
 
               {/* ---------- 사유 ---------- */}
               <section>
-                <SectionTitle no="④">왜 다시 만드나요</SectionTitle>
+                <SectionTitle>다시 만드는 이유</SectionTitle>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
-                  placeholder="예) 컨택이 너무 강해 들어가지 않습니다. 근심측을 줄여 주세요."
-                  className="w-full rounded-md border border-[#DDE2EA] px-3 py-2 text-[14px] outline-none focus:border-[#1279E8]"
+                  placeholder="예) 컨택이 강해 들어가지 않습니다"
+                  className="w-full resize-none rounded-xl bg-[#F2F4F7] px-3.5 py-2.5 text-[14px] outline-none placeholder:text-[#98A2B3] focus:bg-white focus:shadow-[inset_0_0_0_1.5px_#1279E8]"
                 />
               </section>
 
-              {progress && <p className="text-[13.5px] text-[#1279E8]">{progress}</p>}
-              {error && <p className="text-[13.5px] text-[#D8453F]">{error}</p>}
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-[#E8EBF0] px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                disabled={busy}
-                className="h-[38px] rounded-md border border-[#DDE2EA] px-5 text-[13.5px] font-semibold text-[#4A5567] hover:bg-[#F4F6F9]"
-              >
-                취소
-              </button>
+            {/* ---------- 꼬리 — 늘 보입니다 ---------- */}
+            <div className="border-t border-[#F0F2F5] px-6 pb-5 pt-3.5">
+              {progress && <p className="mb-2.5 text-center text-[13px] text-[#1279E8]">{progress}</p>}
+              {error && <p className="mb-2.5 rounded-lg bg-[#FEF3F2] px-3 py-2 text-[13px] text-[#B42318]">{error}</p>}
+
               <button
                 type="button"
                 onClick={handleSubmit}
                 disabled={busy || !ready}
-                className="h-[38px] rounded-md bg-[#1279E8] px-6 text-[13.5px] font-bold text-white hover:bg-[#1554C8] disabled:cursor-not-allowed disabled:bg-[#D5DAE2] disabled:text-[#8E98A8]"
+                className="h-12 w-full rounded-xl bg-[#1279E8] text-[15px] font-bold text-white hover:bg-[#0F6BD0] disabled:bg-[#E4E7EC] disabled:text-[#98A2B3]"
               >
-                {busy ? '처리 중…' : '리메이크 신청'}
+                {busy
+                  ? '접수하는 중…'
+                  : chosen.length === 0
+                    ? '다시 만들 치아를 골라 주세요'
+                    : !hasFiles
+                      ? '스캔을 올리거나 이전 스캔을 골라 주세요'
+                      : notes.trim().length === 0
+                        ? '다시 만드는 이유를 적어 주세요'
+                        : '재제작 요청'}
               </button>
             </div>
           </div>
@@ -492,12 +473,12 @@ export default function RemakeRequest({
 
 // ---------- 조각들 ----------
 
-function SectionTitle({ no, children }: { no: string; children: React.ReactNode }) {
+function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: string }) {
   return (
-    <h4 className="mb-2.5 flex items-center gap-1.5 text-[13.5px] font-bold text-[#1A2130]">
-      <span className="text-[#98A2B3]">{no}</span>
-      {children}
-    </h4>
+    <p className="mb-2.5 flex items-baseline justify-between">
+      <span className="text-[13.5px] font-bold text-[#101828]">{children}</span>
+      {hint && <span className="text-[12px] text-[#98A2B3]">{hint}</span>}
+    </p>
   );
 }
 
@@ -505,44 +486,32 @@ function ScanCard({
   on,
   disabled,
   onClick,
-  icon,
   title,
   desc,
 }: {
   on: boolean;
   disabled?: boolean;
   onClick: () => void;
-  icon: React.ReactNode;
   title: string;
   desc: string;
 }) {
   return (
     <button
       type="button"
+      aria-pressed={on}
       onClick={onClick}
       disabled={disabled}
       className={
-        'flex items-center gap-3 rounded-lg border px-4 py-3.5 text-left transition-colors ' +
+        'rounded-xl px-4 py-3.5 text-left transition-colors ' +
         (disabled
-          ? 'cursor-not-allowed border-[#EEF1F5] bg-white opacity-60'
+          ? 'cursor-not-allowed bg-[#F7F8FA] text-[#98A2B3]'
           : on
-            ? 'border-[#1279E8] bg-[#F2F7FE]'
-            : 'border-[#E8EBF0] bg-white hover:border-[#98A2B3]')
+            ? 'bg-[#1279E8] text-white'
+            : 'bg-[#F2F4F7] text-[#101828] hover:bg-[#E7EAEF]')
       }
     >
-      <span
-        className={
-          'grid h-9 w-9 shrink-0 place-items-center rounded-full ' +
-          (on ? 'bg-[#1279E8] text-white' : 'bg-[#F4F6F9] text-[#98A2B3]')
-        }
-      >
-        {icon}
-      </span>
-
-      <span className="min-w-0">
-        <b className="block text-[14px] font-bold text-[#1A2130]">{title}</b>
-        <span className="block text-[12.5px] text-[#98A2B3]">{desc}</span>
-      </span>
+      <b className="block text-[14.5px] font-bold">{title}</b>
+      <span className={'mt-0.5 block text-[12.5px] ' + (on && !disabled ? 'text-white/80' : 'text-[#98A2B3]')}>{desc}</span>
     </button>
   );
 }
@@ -552,23 +521,6 @@ function RemakeIcon() {
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 6.4h8a3.4 3.4 0 0 1 0 6.8H5.4" />
       <path d="M5.6 3.8 3 6.4l2.6 2.6" />
-    </svg>
-  );
-}
-
-function ReuseIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.5 10a6.5 6.5 0 1 1 2 4.7" />
-      <path d="M3.2 6.2v3.9h3.9" />
-    </svg>
-  );
-}
-
-function UploadIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M10 14V4M6.2 7.8 10 4l3.8 3.8" />
     </svg>
   );
 }
