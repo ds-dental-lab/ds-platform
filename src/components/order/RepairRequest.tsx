@@ -266,7 +266,9 @@ export default function RepairRequest({
                 ★ 달력을 펼치지 않습니다. 가까운 날을 칸으로 늘어놓고, 모자라면 더 불러옵니다.
               */}
               <section>
-                <DueDayTiles value={dueDate} today={today} policy="free" holidays={holidays} onChange={setDueDate} />
+                {/* ★ 서버(services/repair)가 4번째 영업일 전을 막습니다. 화면이 오늘부터 고르게 해서
+                    누르면 "최소 납기는 …" 로 튕겼습니다 (2026-12-09 실제 계정에서 찾음) — 같은 기준으로. */}
+                <DueDayTiles value={dueDate} today={today} holidays={holidays} onChange={setDueDate} />
               </section>
             </div>
 
