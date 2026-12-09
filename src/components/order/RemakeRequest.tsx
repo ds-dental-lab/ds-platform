@@ -26,6 +26,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { REMAKE_HELP } from '@/server/domain/order-status';
 import { useRouter } from 'next/navigation';
 import { submitRemake } from '@/server/actions/remake';
 import { uploadOrderFiles } from '@/lib/upload';
@@ -213,6 +214,7 @@ export default function RemakeRequest({
       <button
         type="button"
         onClick={openDialog}
+        title={`${REMAKE_HELP.title} — ${REMAKE_HELP.line} ${REMAKE_HELP.examples}`}
         className="inline-flex items-center gap-1.5 rounded-md border border-[#DDE2EA] px-4 py-2.5 text-[13.5px] font-semibold text-[#4A5567] hover:border-[#1279E8] hover:text-[#1279E8]"
       >
         <RemakeIcon />

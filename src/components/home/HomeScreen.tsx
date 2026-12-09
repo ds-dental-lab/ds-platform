@@ -41,6 +41,7 @@ import MoneyTrend from '@/components/home/MoneyTrend';
 import { PICKUP_KIND_LABEL, PICKUP_STATUS_LABEL } from '@/lib/format/pickup';
 import { canCancelPickup } from '@/server/domain/pickup';
 import PickupRequestButton, { PickupCancelButton } from '@/components/pickup/PickupRequestButton';
+import RepairStartButton from '@/components/order/RepairPicker';
 import { WORK_LABEL, WORK_SECTORS, homeLeftLayout } from '@/server/domain/worklist';
 import DeliveryCard from '@/components/home/DeliveryCard';
 import RetentionNudge from '@/components/home/RetentionNudge';
@@ -413,7 +414,13 @@ export default function HomeScreen({
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[14px] font-bold tracking-tight text-[#1A2130]">수거요청</h2>
             {/* ★ 치과는 여기서 수거를 요청하고, 센터는 모아 보는 화면으로 갑니다 (2026-12-09) */}
-            {sector === 'clinic' && <PickupRequestButton visit={summary.pickupVisitIfNow} />}
+            {sector === 'clinic' && (
+              <span className="flex items-center gap-1.5">
+                {/* ★ 리페어는 주문을 찾아 열어야만 보였습니다 — 첫 화면에서 바로 고릅니다 (2026-12-09) */}
+                <RepairStartButton />
+                <PickupRequestButton visit={summary.pickupVisitIfNow} />
+              </span>
+            )}
             {sector === 'design_center' && canSeeMoney && (
               <Link href="/design/pickups" className="text-[12.5px] font-semibold text-[#1279E8] hover:underline">
                 업체 부르기 ›

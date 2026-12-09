@@ -12,6 +12,7 @@
 
 import { PICKUP_NOTICE } from '@/server/domain/pickup';
 import { useState, useTransition } from 'react';
+import { REPAIR_HELP } from '@/server/domain/order-status';
 import { useRouter } from 'next/navigation';
 import { submitRepair } from '@/server/actions/repair';
 import { buildAbbr, type ProsthesisCatalog } from '@/server/domain/prosthesis';
@@ -49,6 +50,8 @@ export interface RepairRequestProps {
   holidays?: HolidayMap;
   /** 만든 뒤 어디로 갈지 */
   basePath?: string;
+  /** 창을 연 채로 시작합니다 — 첫 화면에서 주문을 골라 들어왔을 때 (?repair=1) */
+  autoOpen?: boolean;
 }
 
 export default function RepairRequest({
@@ -61,12 +64,13 @@ export default function RepairRequest({
   defaultDue,
   holidays = {},
   basePath = '/clinic/orders',
+  autoOpen = false,
 }: RepairRequestProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [saving, setSaving] = useState(false);
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
   const [selected, setSelected] = useState<string[]>([]);
   /** 고른 증상들. 대부분 이 다섯 가지로 끝납니다 */
   const [reasons, setReasons] = useState<string[]>([]);
@@ -134,7 +138,8 @@ export default function RepairRequest({
           setError('');
           setOpen(true);
         }}
-        className="inline-flex items-center gap-1.5 rounded-md border border-[#DDE2EA] px-4 py-2.5 text-[13.5px] font-semibold text-[#4A5567] hover:border-[#E09A1B] hover:text-[#B57A15]"
+        title={`${REPAIR_HELP.title} — ${REPAIR_HELP.line} ${REPAIR_HELP.examples}`}
+        className="inline-flex items-center gap-1.5 rounded-md border border-[#F3D9B0] bg-[#FFFAF2] px-4 py-2.5 text-[13.5px] font-bold text-[#B25E09] hover:border-[#E09A1B]"
       >
         <svg
           width="14"

@@ -32,10 +32,13 @@ export const dynamic = 'force-dynamic';
 
 interface OrderDetailPageProps {
   params: Promise<{ orderId: string }>;
+  searchParams: Promise<{ repair?: string }>;
 }
 
-export default async function OrderDetailPage({ params }: OrderDetailPageProps) {
+export default async function OrderDetailPage({ params, searchParams }: OrderDetailPageProps) {
   const { orderId } = await params;
+  // 첫 화면에서 리페어할 주문을 골라 들어오면 창을 연 채로 보여 줍니다 (2026-12-09)
+  const openRepair = (await searchParams).repair === '1';
 
   /*
     ★ 주문과 **함께** 부릅니다 (2026-08-14).
@@ -197,6 +200,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
             today={today}
             defaultDue={defaultDueDate(today, holidays)}
             holidays={holidays}
+            autoOpen={openRepair}
           />
         </>
         )

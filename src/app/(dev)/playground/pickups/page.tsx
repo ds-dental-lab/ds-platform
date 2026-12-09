@@ -7,6 +7,15 @@
 
 import PickupBoard from '@/components/pickup/PickupBoard';
 import PickupRequestButton from '@/components/pickup/PickupRequestButton';
+import RepairStartButton from '@/components/order/RepairPicker';
+import type { RepairableOrder } from '@/server/repositories/repair';
+
+// 지어낸 주문 — 리페어할 주문 고르는 창의 모양을 봅니다
+const REPAIRABLE: RepairableOrder[] = [
+  { id: 'r1', orderNo: 'ORD-261205-002', patientLabel: '김민서', status: 'completed', teeth: [16, 17], day: '2026-12-05' },
+  { id: 'r2', orderNo: 'ORD-261203-004', patientLabel: '이서준', status: 'completed', teeth: [26], day: '2026-12-03' },
+  { id: 'r3', orderNo: 'ORD-261208-001', patientLabel: '박지우', status: 'shipping', teeth: [35, 36, 37], day: '2026-12-08' },
+];
 import type { PickupBoardRow } from '@/server/repositories/pickup';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +62,7 @@ export default async function PickupsPlayground({ searchParams }: { searchParams
         <div className="flex items-center justify-between">
           <h1 className="text-[22px] font-extrabold tracking-[-0.03em] text-[#101828]">수거</h1>
           <div className="flex items-center gap-2 text-[12.5px] text-[#667085]">
-            치과 HOME 의 단추 → <PickupRequestButton demo visit="12.10 (목) 오전" />
+            치과 HOME 의 단추 → <RepairStartButton demoRows={REPAIRABLE} /> <PickupRequestButton demo visit="12.10 (목) 오전" demoRepairRows={REPAIRABLE} />
           </div>
         </div>
         <PickupBoard rows={q.empty ? [] : ROWS} viewerOrgId={CENTER} orderBase="/design/orders" today="2026-12-09" demo />

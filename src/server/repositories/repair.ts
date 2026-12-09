@@ -153,3 +153,64 @@ async function findChildren(supabase: Client, orderId: string): Promise<RepairCh
     createdAt: row.created_at,
   }));
 }
+
+// ---------- 리페어할 주문 고르기 (2026-12-09) ----------
+
+/** 고르는 창의 한 줄 */
+export interface RepairableOrder {
+  id: string;
+  orderNo: string;
+  patientLabel: string;
+  status: OrderStatus;
+  /** 치식 — 작은 번호부터 */
+  teeth: number[];
+  /** 마지막으로 바뀐 날 'YYYY-MM-DD' — 배송·완료된 무렵입니다 */
+  day: string;
+}
+
+const REPAIRABLE_SHOWN = 20;
+
+/**
+ * 이 치과가 리페어를 넣을 수 있는 주문 — 배송 중이거나 완료된 것, 최근 것부터.
+ *
+ * ★ 단계는 canRequestRepair 와 같습니다. 여기서 보여 놓고 눌렀을 때 막히면 안 됩니다.
+ * ★ 임시치아만 있는 주문은 뺍니다 — 리페어가 아니라 다시 뽑기입니다 (services/repair 와 같은 규칙).
+ * ★ 이름으로 찾습니다. 치과가 기억하는 것은 주문번호가 아니라 환자입니다.
+ */
+export async function listRepairableOrders(clinicOrgId: string, query: string): Promise<RepairableOrder[]> {
+  const supabase = await createClient();
+  const word = query.replace(/[%_,()]/g, ' ').trim().slice(0, 30);
+
+  let q = supabase
+    .from('orders')
+    .select('id, order_no, patient_label, status, updated_at, order_items(tooth_number)')
+    .eq('clinic_org_id', clinicOrgId)
+    .in('status', ['shipping', 'completed'])
+    .neq('order_type', 'temp')
+    .is('deleted_at', null)
+    .order('updated_at', { ascending: false })
+    .limit(REPAIRABLE_SHOWN);
+
+  if (word) q = q.ilike('patient_label', `%${word}%`);
+
+  const { data, error } = await q;
+  if (error || !data) return [];
+
+  type Raw = {
+    id: string;
+    order_no: string;
+    patient_label: string;
+    status: OrderStatus;
+    updated_at: string;
+    order_items: { tooth_number: number }[] | null;
+  };
+
+  return (data as unknown as Raw[]).map((r) => ({
+    id: r.id,
+    orderNo: r.order_no,
+    patientLabel: r.patient_label,
+    status: r.status,
+    teeth: [...new Set((r.order_items ?? []).map((i) => i.tooth_number))].sort((a, b) => a - b),
+    day: r.updated_at.slice(0, 10),
+  }));
+}
