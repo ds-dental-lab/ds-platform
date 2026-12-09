@@ -134,12 +134,22 @@ export async function listPickupBoard(): Promise<PickupBoardRow[]> {
 export async function countPickupsToBook(): Promise<number> {
   const supabase = await createClient();
 
-  const { count } = await supabase
+  /*
+    ★ 목록(listPickupBoard)과 **같은 것을 셉니다** (2026-12-09). 전에는 수거대기를 통째로 세서,
+      지운 주문에 딸린 수거가 있으면 숫자는 1 인데 들어가 보면 빈 화면이었습니다.
+      숫자가 메뉴에 붙으면서 이 어긋남이 눈에 띄게 됩니다.
+  */
+  const { data } = await supabase
     .from('pickup_requests')
-    .select('id', { count: 'exact', head: true })
-    .eq('status', 'open');
+    .select('id, order_id, order:orders(deleted_at)')
+    .eq('status', 'open')
+    .limit(200);
 
-  return count ?? 0;
+  type Raw = { order_id: string | null; order: { deleted_at: string | null } | null };
+
+  return ((data ?? []) as unknown as Raw[]).filter(
+    (r) => r.order_id === null || (r.order !== null && !r.order.deleted_at),
+  ).length;
 }
 
 /** 이 치과가 주문 없이 낸 수거 가운데 아직 안 끝난 것 — 같은 요청을 두 번 내지 않게 */
