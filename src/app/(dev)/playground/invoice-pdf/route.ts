@@ -27,16 +27,17 @@ export async function GET() {
 
   const items = [
     item({ itemId: 'a', toothNumber: 26 }),
-    item({ itemId: 'b', toothNumber: 15, patientLabel: '이서준', orderNo: 'ORD-260801-002' }),
-    item({ itemId: 'c', toothNumber: 16, patientLabel: '이서준', orderNo: 'ORD-260801-002', isPontic: true, label: 'Crown / Zirconia (Pontic)' }),
-    item({ itemId: 'd', toothNumber: 17, patientLabel: '이서준', orderNo: 'ORD-260801-002' }),
-    item({ itemId: 'e', toothNumber: 36, patientLabel: '박지우', orderNo: 'ORD-260801-003', adjustment: -5000, adjustmentReason: '마진 재조정 할인' }),
-    item({ itemId: 'f', toothNumber: 46, patientLabel: '최하은', orderNo: 'ORD-260801-004', isRemake: true, remakeSeq: 1, billable: false, amount: 0 }),
+    item({ itemId: 'b', toothNumber: 15, patientLabel: '이서준', orderId: 'o002', orderNo: 'ORD-260801-002' }),
+    item({ itemId: 'c', toothNumber: 16, patientLabel: '이서준', orderId: 'o002', orderNo: 'ORD-260801-002', isPontic: true, label: 'Crown / Zirconia (Pontic)' }),
+    item({ itemId: 'd', toothNumber: 17, patientLabel: '이서준', orderId: 'o002', orderNo: 'ORD-260801-002' }),
+    item({ itemId: 'g', toothNumber: 14, patientLabel: '박지우', orderId: 'o003', orderNo: 'ORD-260801-003', typeCode: 'IN', label: 'Inlay / Zirconia', amount: 40000, price: 40000 }),
+    item({ itemId: 'e', toothNumber: 36, patientLabel: '박지우', orderId: 'o003', orderNo: 'ORD-260801-003', adjustment: -5000, adjustmentReason: '마진 재조정 할인' }),
+    item({ itemId: 'f', toothNumber: 46, patientLabel: '최하은', orderId: 'o004', orderNo: 'ORD-260801-004', isRemake: true, remakeSeq: 1, billable: false, amount: 0 }),
   ];
   const settlement: Settlement = {
     from: '2026-06-27', to: '2026-07-26', items,
-    products: [{ key: 'CR/ZIR', label: 'Crown / Zirconia', count: 5, amount: 225000, unpriced: false }],
-    subtotal: 225000, adjustment: -5000, total: 220000, unpricedCount: 0,
+    products: [{ key: 'CR/ZIR', label: 'Crown / Zirconia', count: 5, amount: 220000, unpriced: false }, { key: 'IN/ZIR', label: 'Inlay / Zirconia', count: 1, amount: 40000, unpriced: false }],
+    subtotal: 265000, adjustment: -5000, total: 260000, unpricedCount: 0,
     bridgeOf: { b: 'br1', c: 'br1', d: 'br1' },
   };
 

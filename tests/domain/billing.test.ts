@@ -834,3 +834,22 @@ describe('정산 셀렉박스', () => {
     expect(settlementParties([], new Set(['b']), 'b')).toEqual([]);
   });
 });
+
+// ---------- 청구서의 상세 주문 내역 — 주문마다 한 덩어리 (2026-12-09) ----------
+import { groupLinesByOrder } from '@/server/domain/billing';
+
+describe('groupLinesByOrder — 주문마다 한 덩어리', () => {
+  const line = (orderId: string, amount: number, adjustment = 0) => ({ first: { orderId }, amount, adjustment });
+
+  it('같은 주문의 줄을 모으고, 처음 나온 순서를 지킨다', () => {
+    const blocks = groupLinesByOrder([line('b', 100), line('a', 50), line('b', 30)]);
+    expect(blocks.map((b) => [b.orderId, b.lines.length])).toEqual([['b', 2], ['a', 1]]);
+  });
+
+  it('덩어리의 합은 조정을 넣은 값이다 — 청구서 합계와 맞아야 한다', () => {
+    const lines = [line('a', 100_000, -5_000), line('a', 45_000), line('b', 0)];
+    const blocks = groupLinesByOrder(lines);
+    expect(blocks.map((b) => b.amount)).toEqual([140_000, 0]);
+    expect(blocks.reduce((n, b) => n + b.amount, 0)).toBe(140_000);
+  });
+});

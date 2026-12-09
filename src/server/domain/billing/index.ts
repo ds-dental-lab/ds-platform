@@ -973,3 +973,36 @@ export function settlementParties<T extends SettlementParty>(
     (party) => party.isActive || unsettled.has(party.id) || party.id === selectedId,
   );
 }
+
+// ---------- 청구서의 상세 주문 내역 — 주문마다 한 덩어리 (2026-12-09) ----------
+//
+// ★ 전에는 묶음 줄을 한 표에 죽 늘어놓았습니다. 한 환자의 보철이 두 줄이면 환자 이름과
+//   날짜가 두 번 찍혔고, 받는 쪽은 "이 환자 것이 얼마인가" 를 눈으로 더해야 했습니다.
+// ★ 주문마다 덩어리로 묶고 덩어리의 합을 냅니다. 묶는 것은 읽기용 — 저장은 그대로입니다.
+
+export interface InvoiceOrderBlock<L> {
+  orderId: string;
+  lines: L[];
+  /** 이 주문의 합 (조정 포함). 재제작은 0 */
+  amount: number;
+}
+
+/** 처음 나온 순서를 지킵니다 — 위에서 정한 차례(접수일 순)를 여기서 다시 섞지 않습니다 */
+export function groupLinesByOrder<
+  L extends { first: { orderId: string }; amount: number; adjustment: number },
+>(
+  lines: L[],
+): InvoiceOrderBlock<L>[] {
+  const blocks = new Map<string, InvoiceOrderBlock<L>>();
+
+  for (const line of lines) {
+    const id = line.first.orderId;
+    const block = blocks.get(id) ?? { orderId: id, lines: [], amount: 0 };
+    block.lines.push(line);
+    // ★ 줄의 amount 는 조정 전입니다 — 덩어리의 합은 실제로 청구되는 값이어야 합니다
+    block.amount += line.amount + line.adjustment;
+    blocks.set(id, block);
+  }
+
+  return [...blocks.values()];
+}

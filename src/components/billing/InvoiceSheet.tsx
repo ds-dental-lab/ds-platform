@@ -13,6 +13,13 @@
 //   0원으로 적혀 있어야 "이건 안 받았다" 가 문서로 남습니다.
 //   빼 버리면 치과는 그 달에 무엇을 다시 만들었는지 알 수 없습니다.
 //
+// ★★ 모양을 다시 짰습니다 (2026-12-09, 사용자 "청구서 양식도 깔끔하게").
+//   받는 쪽이 먼저 찾는 것은 **누구 앞으로 얼마** 입니다 — 그 둘을 맨 위에 크게 놓고,
+//   공급자 정보는 꼬리로 내렸습니다. 굵은 검은 줄과 상자를 걷고 옅은 줄만 남겼습니다.
+//   세부내역은 한 표에 죽 늘어놓지 않고 **주문마다 한 덩어리** — 환자·날짜는 한 번만 적고
+//   조정은 그 줄 바로 아래에 사유와 함께 적습니다 (따로 있던 '조정 내역' 표는 여기로 들어옴).
+//   ★ 내용은 그대로입니다 — 같은 숫자, 같은 줄. PDF(server/pdf/invoice-pdf)도 같이 바꿉니다.
+//
 // ★ 인쇄용 규칙은 print: 로 답니다.
 //   화면의 껍데기(사이드바·버튼)는 인쇄에서 빠지고, 표는 쪽을 넘길 때
 //   줄이 잘리지 않게 합니다.
@@ -22,6 +29,7 @@
 
 import {
   groupInvoiceLines,
+  groupLinesByOrder,
   formatTeeth,
   invoiceFileName,
   type InvoiceParties,
@@ -55,7 +63,7 @@ export default function InvoiceSheet({
   paidAt,
   bank,
 }: InvoiceSheetProps) {
-  const adjustments = settlement.items.filter((i) => i.adjustment !== 0);
+  const adjusted = settlement.items.filter((i) => i.adjustment !== 0);
   const remakes = settlement.items.filter((i) => !i.billable);
 
   /*
@@ -70,6 +78,9 @@ export default function InvoiceSheet({
       ★ 저장은 그대로 치식별입니다 (billing_lines). 묶는 것은 읽기용입니다.
   */
   const lines = groupInvoiceLines(settlement.items, (id) => settlement.bridgeOf[id] ?? null);
+  const blocks = groupLinesByOrder(lines);
+  const unitCount = settlement.products.reduce((n, p) => n + p.count, 0);
+  const [year, month] = yearMonth.split('-').map(Number);
 
   return (
     /*
@@ -84,258 +95,219 @@ export default function InvoiceSheet({
     >
       {/* 'PDF 로 저장' 의 기본 파일명 — 인쇄하는 동안만 창 제목을 바꿉니다 */}
       <PrintTitle fileName={invoiceFileName(parties.title, receiver.name, yearMonth)} />
-      {/* ---------- 머리 ---------- */}
-      <header className="flex items-start justify-between border-b-2 border-[#1A2130] pb-5">
-        <div>
-          <h1 className="text-[26px] font-extrabold tracking-[-0.04em]">{parties.title}</h1>
-          <p className="mt-1 text-[13px] text-[#4A5567]">
-            {yearMonth} · {settlement.from} ~ {settlement.to}
+
+      {/* ---------- 머리 — 누구 앞으로, 얼마 ---------- */}
+      <header className="flex items-end justify-between gap-6">
+        <div className="min-w-0">
+          <p className="text-[13px] font-bold text-[#667085]">
+            {year}년 {month}월 {parties.title}
+          </p>
+          <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.04em]">{receiver.name}</h1>
+          <p className="mt-1 text-[11.5px] text-[#98A2B3]">
+            {[receiver.ceoName && `대표 ${receiver.ceoName}`, receiver.bizNo, receiver.address].filter(Boolean).join(' · ')}
           </p>
         </div>
 
-        <dl className="text-right text-[12px] text-[#4A5567]">
-          <div className="flex justify-end gap-3">
-            <dt>발행일</dt>
-            <dd className="w-[92px] tabular-nums">{day(issuedAt) || '미발행'}</dd>
-          </div>
-          <div className="mt-1 flex justify-end gap-3">
-            <dt>입금</dt>
-            <dd className="w-[92px] tabular-nums">{day(paidAt) || '미입금'}</dd>
-          </div>
-        </dl>
+        <div className="shrink-0 text-right">
+          <p className="text-[12px] font-bold text-[#667085]">{parties.amountLabel}</p>
+          <p className="mt-0.5 text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#1279E8] tabular-nums">
+            {num(settlement.total)}
+            <span className="ml-1 text-[15px] font-bold text-[#1A2130]">원</span>
+          </p>
+        </div>
       </header>
 
-      {/* ---------- 보내는 쪽 / 받는 쪽 ---------- */}
-      <section className="mt-6 grid grid-cols-2 gap-6">
-        <Party title="공급자 (청구)" org={issuer} />
-        <Party title="공급받는 자" org={receiver} />
+      <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-[#E8EBF0] pt-3 text-[11.5px] text-[#667085]">
+        <Meta label="정산 기간">
+          {settlement.from} ~ {settlement.to}
+        </Meta>
+        <Meta label="발행일">{day(issuedAt) || '미발행'}</Meta>
+        <Meta label="입금">{day(paidAt) || '미입금'}</Meta>
+      </p>
+
+      {/* ---------- 한 줄 요약 ---------- */}
+      <section className="mt-4 grid grid-cols-4 rounded-lg bg-[#F5F7FA] py-3.5 text-center print:border print:border-[#E8EBF0]">
+        <Sum label="보철 합계" value={num(settlement.subtotal)} />
+        <Sum
+          label={adjusted.length > 0 ? `가격 조정 (${adjusted.length}건)` : '가격 조정'}
+          value={settlement.adjustment === 0 ? '0' : signed(settlement.adjustment)}
+        />
+        <Sum label="수량" value={String(unitCount)} />
+        <Sum label={parties.amountLabel} value={num(settlement.total)} strong />
       </section>
 
-      {/* ---------- 총액 ---------- */}
-      <section className="mt-6 flex items-center justify-between rounded-lg bg-[#F4F6F9] px-6 py-4 print:border print:border-[#DDE2EA]">
-        <span className="text-[14px] font-bold">{parties.amountLabel}</span>
-        <b className="text-[26px] font-extrabold tracking-[-0.03em] tabular-nums">
-          ₩{settlement.total.toLocaleString('ko-KR')}
-        </b>
-      </section>
-
-      {bank && (
-        <p className="mt-2 px-6 text-[13px] text-[#4A5567]">
-          <span className="mr-2 font-bold">입금 계좌</span>
-          <span className="tabular-nums">{bank}</span>
-        </p>
-      )}
-
-      {/* ---------- 청구 내역 (제품별) ---------- */}
-      <Section title="청구 내역">
-        <table className="w-full border-collapse text-[12.5px]">
-          <thead>
-            <tr className="border-y border-[#1A2130] text-[12px]">
-              <Th className="w-[44px] text-center">#</Th>
-              <Th>제품</Th>
-              <Th className="w-[70px] text-right">수량</Th>
-              <Th className="w-[110px] text-right">금액</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {settlement.products.length === 0 ? (
-              <Empty colSpan={4} />
-            ) : (
-              settlement.products.map((row, i) => (
-                <tr key={row.key} className="border-b border-[#E8EBF0]">
-                  <Td className="text-center text-[#98A2B3]">{i + 1}</Td>
-                  <Td>{row.label}</Td>
-                  <Td className="text-right tabular-nums">{row.count}</Td>
-                  <Td className="text-right tabular-nums">{won(row.amount)}</Td>
-                </tr>
-              ))
-            )}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-[#1A2130] font-bold">
-              <Td colSpan={2}>보철 합계</Td>
-              <Td className="text-right tabular-nums">
-                {settlement.products.reduce((n, p) => n + p.count, 0)}
-              </Td>
-              <Td className="text-right tabular-nums">{won(settlement.subtotal)}</Td>
-            </tr>
-            {settlement.adjustment !== 0 && (
-              <tr className="font-bold">
-                <Td colSpan={3}>조정 금액</Td>
-                <Td className="text-right tabular-nums">{won(settlement.adjustment)}</Td>
+      {/* ---------- 품목별 ---------- */}
+      <table className="mt-5 w-full border-collapse text-[12.5px]">
+        <thead>
+          <tr className="border-b border-[#D5DAE1] text-[11.5px] text-[#667085]">
+            <Th>품목</Th>
+            <Th className="w-[70px] text-right">수량</Th>
+            <Th className="w-[120px] text-right">금액</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {settlement.products.length === 0 ? (
+            <Empty colSpan={3} />
+          ) : (
+            settlement.products.map((row) => (
+              <tr key={row.key} className="border-b border-[#EEF0F3]">
+                <Td>{row.label}</Td>
+                <Td className="text-right tabular-nums">{row.count}</Td>
+                <Td className="text-right tabular-nums">{num(row.amount)}</Td>
               </tr>
-            )}
-            <tr className="border-t-2 border-[#1A2130] text-[14px] font-extrabold">
-              <Td colSpan={3}>합계</Td>
-              <Td className="text-right tabular-nums">{won(settlement.total)}</Td>
-            </tr>
-          </tfoot>
-        </table>
-      </Section>
+            ))
+          )}
+        </tbody>
+        <tfoot>
+          <tr className="text-[13px] font-extrabold">
+            <Td>합계</Td>
+            <Td className="text-right tabular-nums">{unitCount}</Td>
+            <Td className="text-right tabular-nums">{num(settlement.total)}</Td>
+          </tr>
+        </tfoot>
+      </table>
 
-      {/* ---------- 조정 내역 ---------- */}
-      {adjustments.length > 0 && (
-        <Section title="조정 내역">
-          <table className="w-full border-collapse text-[12.5px]">
-            <thead>
-              <tr className="border-y border-[#1A2130] text-[12px]">
-                <Th>환자</Th>
-                <Th className="w-[70px] text-center">치식</Th>
-                <Th>제품</Th>
-                <Th>사유</Th>
-                <Th className="w-[110px] text-right">조정</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {adjustments.map((item) => (
-                <tr key={item.itemId} className="border-b border-[#E8EBF0]">
-                  <Td>{item.patientLabel}</Td>
-                  <Td className="text-center tabular-nums">{item.toothNumber}</Td>
-                  <Td>{item.label}</Td>
-                  {/* ★ 사유가 문서에 남아야 나중에 다툴 일이 없습니다 */}
-                  <Td>{item.adjustmentReason || '-'}</Td>
-                  <Td className="text-right font-semibold tabular-nums">{won(item.adjustment)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-      )}
+      {/* ---------- 상세 주문 내역 — 주문마다 한 덩어리 ---------- */}
+      <section className="mt-8">
+        <div className="flex items-baseline gap-3 border-b-2 border-[#1A2130] pb-2">
+          <h2 className="text-[16px] font-extrabold tracking-[-0.02em]">상세 주문 내역</h2>
+          <span className="text-[11.5px] text-[#667085]">
+            총 {blocks.length}건 · {settlement.items.length}유닛
+          </span>
+        </div>
 
-      {/* ---------- 보철 세부내역 ---------- */}
-      <Section title={`보철 세부내역 (${lines.length}건 · ${settlement.items.length}유닛)`}>
-        <table className="w-full border-collapse text-[12px]">
-          <thead>
-            <tr className="border-y border-[#1A2130]">
-              <Th className="w-[80px]">접수일</Th>
-              <Th className="w-[80px]">배송일</Th>
-              <Th>환자</Th>
-              <Th>제품</Th>
-              <Th className="w-[96px]">치식</Th>
-              <Th className="w-[48px] text-right">수량</Th>
-              <Th className="w-[88px] text-right">조정</Th>
-              <Th className="w-[100px] text-right">금액</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.length === 0 ? (
-              <Empty colSpan={8} />
-            ) : (
-              lines.map((line) => (
-                <tr key={line.key} className="border-b border-[#F0F2F5] print:break-inside-avoid">
-                  <Td className="tabular-nums">{day(line.first.receivedAt)}</Td>
-                  <Td className="tabular-nums">{day(line.first.shippedAt)}</Td>
-                  <Td>
-                    {line.first.patientLabel}
-                    {line.first.isRemake && (
-                      <span className="ml-1 font-bold text-[#C2721B]">
-                        {line.first.remakeSeq}차
-                      </span>
+        {blocks.length === 0 ? (
+          <p className="py-8 text-center text-[12.5px] text-[#98A2B3]">이 기간에 청구할 건이 없습니다.</p>
+        ) : (
+          blocks.map((block) => {
+            const head = block.lines[0].first;
+            const hasAdj = block.lines.some((l) => l.adjustment !== 0);
+            return (
+              <div
+                key={block.orderId}
+                className="grid grid-cols-[150px_1fr] gap-4 border-b border-[#E8EBF0] py-3 text-[12.5px] print:break-inside-avoid"
+              >
+                <div>
+                  <p className="font-bold">
+                    {head.patientLabel}
+                    {head.isRemake && (
+                      <span className="ml-1.5 text-[11px] font-bold text-[#C2721B]">재제작 {head.remakeSeq}차</span>
                     )}
-                  </Td>
-                  <Td>
-                    {line.label}
-                    {line.items.some((i) => i.hasGingival) && (
-                      <span className="ml-1 text-[#98A2B3]">
-                        +핑크 {line.items.filter((i) => i.hasGingival).length}
-                      </span>
-                    )}
-                  </Td>
-                  {/* 브릿지는 이어서(15-16-17), 낱개는 쉼표로(16, 26) */}
-                  <Td className="tabular-nums">{formatTeeth(line.teeth, line.isBridge)}</Td>
-                  <Td className="text-right tabular-nums">{line.count}</Td>
-                  <Td className="text-right tabular-nums">
-                    {line.adjustment === 0 ? '' : won(line.adjustment)}
-                  </Td>
-                  <Td className="text-right tabular-nums">
-                    {line.first.billable ? (
-                      won(line.amount)
-                    ) : (
-                      <span className="text-[#C2721B]">₩0 (재제작)</span>
-                    )}
-                  </Td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                  </p>
+                  <p className="mt-1 text-[11px] leading-[1.5] text-[#98A2B3] tabular-nums">
+                    접수 {day(head.receivedAt)}
+                    <br />
+                    배송 {day(head.shippedAt)}
+                  </p>
+                </div>
+
+                <div>
+                  {block.lines.map((line) => (
+                    <div key={line.key}>
+                      <div className="flex items-baseline gap-3 py-0.5">
+                        <span className="min-w-0 flex-1">
+                          {line.label}
+                          {line.items.some((i) => i.hasGingival) && (
+                            <span className="ml-1 text-[#98A2B3]">
+                              +핑크 {line.items.filter((i) => i.hasGingival).length}
+                            </span>
+                          )}
+                        </span>
+                        {/* 브릿지는 이어서(15-16-17), 낱개는 쉼표로(16, 26) */}
+                        <span className="w-[110px] text-[#4A5567] tabular-nums">
+                          {formatTeeth(line.teeth, line.isBridge)}
+                        </span>
+                        <span className="w-[28px] text-right text-[#4A5567] tabular-nums">{line.count}</span>
+                        <span className="w-[96px] text-right tabular-nums">
+                          {line.first.billable ? num(line.amount) : <span className="text-[#C2721B]">0 (재제작)</span>}
+                        </span>
+                      </div>
+                      {/* ★ 사유가 문서에 남아야 나중에 다툴 일이 없습니다 */}
+                      {line.items
+                        .filter((i) => i.adjustment !== 0)
+                        .map((i) => (
+                          <div key={i.itemId} className="flex items-baseline gap-3 py-0.5 text-[11.5px] text-[#667085]">
+                            <span className="min-w-0 flex-1 pl-3">
+                              조정 · {i.toothNumber}번 · {i.adjustmentReason || '사유 없음'}
+                            </span>
+                            <span className="w-[96px] text-right tabular-nums">{signed(i.adjustment)}</span>
+                          </div>
+                        ))}
+                    </div>
+                  ))}
+                  {(block.lines.length > 1 || hasAdj) && (
+                    <p className="mt-1 border-t border-dashed border-[#E8EBF0] pt-1 text-right font-extrabold tabular-nums">
+                      {num(block.amount)}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
 
         {remakes.length > 0 && (
           <p className="mt-2 text-[11.5px] text-[#4A5567]">
-            재제작 {remakes.length}건은 청구하지 않습니다. 무엇을 다시 만들었는지 남기려고
-            함께 적었습니다.
+            재제작 {remakes.length}건은 청구하지 않습니다. 무엇을 다시 만들었는지 남기려고 함께 적었습니다.
           </p>
         )}
-      </Section>
+      </section>
 
-      <footer className="mt-8 border-t border-[#E8EBF0] pt-4 text-[11px] text-[#98A2B3]">
-        이 문서는 DenFlow 에서 자동으로 만들어졌습니다. 금액이 다르면 발행처에 알려 주세요.
+      {/* ---------- 꼬리 — 보내는 쪽과 입금 계좌 ---------- */}
+      <footer className="mt-8 flex items-end justify-between gap-6 border-t border-[#1A2130] pt-4 print:break-inside-avoid">
+        <div className="min-w-0">
+          <p className="text-[14px] font-extrabold">{issuer.name}</p>
+          <p className="mt-1 text-[11.5px] leading-[1.6] text-[#667085]">
+            {[issuer.ceoName && `대표 ${issuer.ceoName}`, issuer.bizNo && `사업자번호 ${issuer.bizNo}`].filter(Boolean).join(' · ')}
+            {issuer.address && (
+              <>
+                <br />
+                {issuer.address}
+              </>
+            )}
+          </p>
+        </div>
+        {bank && (
+          <div className="shrink-0 text-right">
+            <p className="text-[11px] font-bold text-[#98A2B3]">입금 계좌</p>
+            <p className="mt-0.5 text-[13.5px] font-extrabold tabular-nums">{bank}</p>
+          </div>
+        )}
       </footer>
+
+      <p className="mt-4 text-[10.5px] text-[#98A2B3]">
+        금액 단위는 원입니다. 이 문서는 DenFlow 에서 자동으로 만들어졌습니다. 금액이 다르면 발행처에 알려 주세요.
+      </p>
     </article>
   );
 }
 
 // ---------- 조각들 ----------
 
-function Party({
-  title,
-  org,
-}: {
-  title: string;
-  org: { name: string; bizNo: string | null; ceoName: string | null; address: string | null };
-}) {
+function Meta({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-[#E8EBF0] px-4 py-3">
-      <p className="text-[11px] font-bold text-[#98A2B3]">{title}</p>
-      <p className="mt-1 text-[15px] font-bold">{org.name}</p>
-
-      <dl className="mt-2 space-y-0.5 text-[11.5px] text-[#4A5567]">
-        <Line label="대표자">{org.ceoName || '-'}</Line>
-        <Line label="사업자번호">{org.bizNo || '-'}</Line>
-        <Line label="주소">{org.address || '-'}</Line>
-      </dl>
-    </div>
+    <span>
+      <span className="mr-1.5 text-[#98A2B3]">{label}</span>
+      <span className="tabular-nums">{children}</span>
+    </span>
   );
 }
 
-function Line({ label, children }: { label: string; children: React.ReactNode }) {
+function Sum({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className="flex gap-2">
-      <dt className="w-[58px] shrink-0 text-[#98A2B3]">{label}</dt>
-      <dd className="min-w-0 flex-1">{children}</dd>
+    <div className="border-l border-[#E2E6EC] px-2 first:border-0">
+      <p className="text-[11px] font-bold text-[#667085]">{label}</p>
+      <p className={'mt-1 text-[15px] tabular-nums ' + (strong ? 'font-extrabold text-[#1279E8]' : 'font-bold')}>{value}</p>
     </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-7 print:break-inside-auto">
-      <h2 className="mb-2 text-[13.5px] font-bold tracking-tight">{title}</h2>
-      {children}
-    </section>
   );
 }
 
 function Th({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return (
-    <th className={`whitespace-nowrap px-2 py-2 text-left font-bold ${className}`}>{children}</th>
-  );
+  return <th className={`whitespace-nowrap px-2 py-2 text-left font-bold ${className}`}>{children}</th>;
 }
 
-function Td({
-  children,
-  className = '',
-  colSpan,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  colSpan?: number;
-}) {
-  return (
-    <td colSpan={colSpan} className={`px-2 py-1.5 ${className}`}>
-      {children}
-    </td>
-  );
+function Td({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <td className={`px-2 py-2 ${className}`}>{children}</td>;
 }
 
 function Empty({ colSpan }: { colSpan: number }) {
@@ -348,9 +320,13 @@ function Empty({ colSpan }: { colSpan: number }) {
   );
 }
 
-function won(value: number): string {
-  const sign = value < 0 ? '-' : '';
-  return `${sign}₩${Math.abs(value).toLocaleString('ko-KR')}`;
+function num(value: number): string {
+  return value.toLocaleString('ko-KR');
+}
+
+/** 조정은 부호를 붙입니다 — 더한 것인지 깎은 것인지 한눈에 */
+function signed(value: number): string {
+  return (value > 0 ? '+' : '') + value.toLocaleString('ko-KR');
 }
 
 function day(value: string | null): string {

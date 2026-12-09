@@ -4,10 +4,11 @@
 // 청구서 PDF. (사용자 요청 2026-09-07 — "청구서 보기에서 PDF 다운로드,
 // 메일에도 PDF 로 받는 선택권")
 //
-// ★ 화면의 InvoiceSheet 와 **같은 내용, 같은 순서**입니다 — 머리(제목·
-//   기간·발행일·입금) → 공급자/공급받는 자 → 총액 → 청구 내역(제품별)
-//   → 조정 내역 → 보철 세부내역 → 꼬리. 한쪽만 고치면 두 문서가 다른
-//   말을 하게 되니, 내용을 바꿀 때는 둘을 같이 봅니다.
+// ★ 화면의 InvoiceSheet 와 **같은 내용, 같은 순서**입니다 — 머리(받는 곳·
+//   금액) → 기간·발행일·입금 → 한 줄 요약 → 품목별 → 상세 주문 내역
+//   (주문마다 한 덩어리, 조정은 그 줄 아래) → 보내는 쪽·입금 계좌.
+//   한쪽만 고치면 두 문서가 다른 말을 하게 되니, 내용을 바꿀 때는 둘을
+//   같이 봅니다. (모양을 다시 짬 2026-12-09 — 사용자 "청구서 양식도 깔끔하게")
 //
 // ★ 서버에서 만듭니다. 브라우저 인쇄창의 'PDF 로 저장' 은 여백·머리글이
 //   기계마다 달라 같은 청구서가 다른 모양으로 남았습니다. 서버가 만들면
@@ -24,7 +25,7 @@ import 'server-only';
 import path from 'node:path';
 import React from 'react';
 import { Document, Page, Text, View, Font, StyleSheet, renderToBuffer } from '@react-pdf/renderer';
-import { groupInvoiceLines, formatTeeth } from '@/server/domain/billing';
+import { groupInvoiceLines, groupLinesByOrder, formatTeeth } from '@/server/domain/billing';
 import type { InvoiceSheetProps } from '@/components/billing/InvoiceSheet';
 
 const FAMILY = 'NotoSansKR';
@@ -51,231 +52,252 @@ function ensureFonts() {
 
 const INK = '#1A2130';
 const MUTED = '#98A2B3';
-const SOFT = '#4A5567';
+const SOFT = '#667085';
 const LINE = '#E8EBF0';
 const WARN = '#C2721B';
+const BLUE = '#1279E8';
 
 const s = StyleSheet.create({
   page: { fontFamily: FAMILY, fontSize: 9.5, color: INK, paddingTop: 36, paddingBottom: 44, paddingHorizontal: 40 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', borderBottomWidth: 2, borderBottomColor: INK, paddingBottom: 12 },
-  title: { fontSize: 20, fontWeight: 700, letterSpacing: -0.5 },
-  sub: { marginTop: 3, fontSize: 9.5, color: SOFT },
-  meta: { fontSize: 9, color: SOFT, textAlign: 'right' },
-  parties: { flexDirection: 'row', gap: 14, marginTop: 16 },
-  party: { flex: 1, borderWidth: 1, borderColor: LINE, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 9 },
-  partyTitle: { fontSize: 8, fontWeight: 700, color: MUTED },
-  partyName: { marginTop: 3, fontSize: 12, fontWeight: 700 },
-  partyLine: { flexDirection: 'row', marginTop: 2, fontSize: 8.5, color: SOFT },
-  partyKey: { width: 52, color: MUTED },
-  total: { marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F4F6F9', borderRadius: 6, paddingHorizontal: 18, paddingVertical: 11 },
-  totalLabel: { fontSize: 10.5, fontWeight: 700 },
-  totalAmount: { fontSize: 20, fontWeight: 700, letterSpacing: -0.3 },
-  section: { marginTop: 18 },
-  h2: { fontSize: 10.5, fontWeight: 700, marginBottom: 5 },
-  thead: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: INK, paddingVertical: 4, fontSize: 8.5, fontWeight: 700 },
-  tr: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 4 },
-  tfoot: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: INK, paddingVertical: 4, fontWeight: 700 },
-  tfootTotal: { flexDirection: 'row', borderTopWidth: 2, borderTopColor: INK, paddingVertical: 5, fontWeight: 700, fontSize: 11 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  kicker: { fontSize: 10, fontWeight: 700, color: SOFT },
+  name: { marginTop: 3, fontSize: 21, fontWeight: 700, letterSpacing: -0.6 },
+  sub: { marginTop: 3, fontSize: 8.5, color: MUTED },
+  amountLabel: { fontSize: 9, fontWeight: 700, color: SOFT, textAlign: 'right' },
+  amount: { marginTop: 2, fontSize: 23, fontWeight: 700, letterSpacing: -0.4, color: BLUE, textAlign: 'right' },
+  metaRow: { flexDirection: 'row', gap: 16, marginTop: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: LINE, fontSize: 8.5, color: SOFT },
+  sums: { flexDirection: 'row', marginTop: 12, backgroundColor: '#F5F7FA', borderRadius: 6, paddingVertical: 10 },
+  sum: { flex: 1, alignItems: 'center', borderLeftWidth: 1, borderLeftColor: '#E2E6EC' },
+  sumLabel: { fontSize: 8, fontWeight: 700, color: SOFT },
+  sumValue: { marginTop: 3, fontSize: 11.5, fontWeight: 700 },
+  thead: { flexDirection: 'row', marginTop: 14, borderBottomWidth: 1, borderBottomColor: '#D5DAE1', paddingVertical: 5, fontSize: 8.5, fontWeight: 700, color: SOFT },
+  tr: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 5 },
+  tfoot: { flexDirection: 'row', paddingVertical: 6, fontWeight: 700, fontSize: 10 },
   cell: { paddingHorizontal: 4 },
   right: { textAlign: 'right' },
-  center: { textAlign: 'center' },
   muted: { color: MUTED },
-  warn: { color: WARN, fontWeight: 700 },
+  h2Row: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 22, paddingBottom: 6, borderBottomWidth: 1.5, borderBottomColor: INK },
+  h2: { fontSize: 12.5, fontWeight: 700, letterSpacing: -0.3 },
+  block: { flexDirection: 'row', gap: 12, borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 8 },
+  blockLeft: { width: 112 },
+  patient: { fontWeight: 700 },
+  dates: { marginTop: 3, fontSize: 8, color: MUTED, lineHeight: 1.45 },
+  line: { flexDirection: 'row', paddingVertical: 1.5 },
+  adj: { flexDirection: 'row', paddingVertical: 1.5, fontSize: 8.5, color: SOFT },
+  blockSum: { marginTop: 3, paddingTop: 3, borderTopWidth: 0.5, borderTopColor: LINE, borderTopStyle: 'dashed', textAlign: 'right', fontWeight: 700, paddingRight: 4 },
   empty: { paddingVertical: 18, textAlign: 'center', color: MUTED },
-  note: { marginTop: 5, fontSize: 8.5, color: SOFT },
+  note: { marginTop: 6, fontSize: 8.5, color: '#4A5567' },
+  issuer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 22, paddingTop: 10, borderTopWidth: 1, borderTopColor: INK },
+  issuerName: { fontSize: 11, fontWeight: 700 },
+  issuerLine: { marginTop: 3, fontSize: 8.5, color: SOFT, lineHeight: 1.5 },
   footer: { position: 'absolute', left: 40, right: 40, bottom: 22, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 6, fontSize: 8, color: MUTED, flexDirection: 'row', justifyContent: 'space-between' },
 });
 
-function won(value: number): string {
-  const sign = value < 0 ? '-' : '';
-  return `${sign}₩${Math.abs(value).toLocaleString('ko-KR')}`;
+function num(value: number): string {
+  return value.toLocaleString('ko-KR');
+}
+
+/** 조정은 부호를 붙입니다 — 더한 것인지 깎은 것인지 한눈에 */
+function signed(value: number): string {
+  return (value > 0 ? '+' : '') + value.toLocaleString('ko-KR');
 }
 
 function day(value: string | null): string {
   return value ? value.slice(0, 10) : '';
 }
 
-function Party({ title, org }: { title: string; org: InvoiceSheetProps['issuer'] }) {
+function Sum({ label, value, first = false, strong = false }: { label: string; value: string; first?: boolean; strong?: boolean }) {
   return (
-    <View style={s.party}>
-      <Text style={s.partyTitle}>{title}</Text>
-      <Text style={s.partyName}>{org.name}</Text>
-      {[
-        ['대표자', org.ceoName || '-'],
-        ['사업자번호', org.bizNo || '-'],
-        ['주소', org.address || '-'],
-      ].map(([k, v]) => (
-        <View key={k} style={s.partyLine}>
-          <Text style={s.partyKey}>{k}</Text>
-          <Text style={{ flex: 1 }}>{v}</Text>
-        </View>
-      ))}
+    <View style={[s.sum, first ? { borderLeftWidth: 0 } : {}]}>
+      <Text style={s.sumLabel}>{label}</Text>
+      <Text style={[s.sumValue, strong ? { color: BLUE } : {}]}>{value}</Text>
     </View>
   );
 }
 
 export function InvoicePdf(props: InvoiceSheetProps) {
   const { parties, issuer, receiver, yearMonth, settlement, issuedAt, paidAt, bank } = props;
-  const adjustments = settlement.items.filter((i) => i.adjustment !== 0);
+  const adjusted = settlement.items.filter((i) => i.adjustment !== 0);
   const remakes = settlement.items.filter((i) => !i.billable);
   const lines = groupInvoiceLines(settlement.items, (id) => settlement.bridgeOf[id] ?? null);
+  const blocks = groupLinesByOrder(lines);
   const unitCount = settlement.products.reduce((n, p) => n + p.count, 0);
+  const [year, month] = yearMonth.split('-').map(Number);
 
-  // 열 폭 — 화면 표와 같은 비율
-  const P = { no: 30, label: 0, count: 50, amount: 80 };
-  const D = { date: 54, patient: 0, product: 0, teeth: 64, count: 34, adj: 56, amount: 68 };
+  // 열 폭 — 화면과 같은 비율
+  const P = { count: 50, amount: 90 };
+  const D = { teeth: 84, count: 24, amount: 70 };
+
+  const receiverLine = [receiver.ceoName && `대표 ${receiver.ceoName}`, receiver.bizNo, receiver.address]
+    .filter(Boolean)
+    .join(' · ');
+  const issuerLine = [issuer.ceoName && `대표 ${issuer.ceoName}`, issuer.bizNo && `사업자번호 ${issuer.bizNo}`]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Document title={`${parties.title} ${receiver.name} ${yearMonth}`} author={issuer.name} language="ko">
       <Page size="A4" style={s.page}>
-        {/* ---------- 머리 ---------- */}
+        {/* ---------- 머리 — 누구 앞으로, 얼마 ---------- */}
         <View style={s.header}>
+          <View style={{ flex: 1, paddingRight: 16 }}>
+            <Text style={s.kicker}>
+              {year}년 {month}월 {parties.title}
+            </Text>
+            <Text style={s.name}>{receiver.name}</Text>
+            {receiverLine ? <Text style={s.sub}>{receiverLine}</Text> : null}
+          </View>
           <View>
-            <Text style={s.title}>{parties.title}</Text>
-            <Text style={s.sub}>
-              {yearMonth} · {settlement.from} ~ {settlement.to}
+            <Text style={s.amountLabel}>{parties.amountLabel}</Text>
+            <Text style={s.amount}>
+              {num(settlement.total)}
+              <Text style={{ fontSize: 11, color: INK }}> 원</Text>
             </Text>
           </View>
-          <View>
-            <Text style={s.meta}>발행일  {day(issuedAt) || '미발행'}</Text>
-            <Text style={[s.meta, { marginTop: 2 }]}>입금  {day(paidAt) || '미입금'}</Text>
-          </View>
         </View>
 
-        {/* ---------- 공급자 / 공급받는 자 ---------- */}
-        <View style={s.parties}>
-          <Party title="공급자 (청구)" org={issuer} />
-          <Party title="공급받는 자" org={receiver} />
-        </View>
-
-        {/* ---------- 총액 ---------- */}
-        <View style={s.total}>
-          <Text style={s.totalLabel}>{parties.amountLabel}</Text>
-          <Text style={s.totalAmount}>₩{settlement.total.toLocaleString('ko-KR')}</Text>
-        </View>
-
-        {bank ? (
-          <Text style={{ marginTop: 6, paddingHorizontal: 18, fontSize: 9.5, color: SOFT }}>
-            <Text style={{ fontWeight: 700 }}>입금 계좌  </Text>
-            {bank}
+        <View style={s.metaRow}>
+          <Text>
+            <Text style={s.muted}>정산 기간  </Text>
+            {settlement.from} ~ {settlement.to}
           </Text>
-        ) : null}
-
-        {/* ---------- 청구 내역 (제품별) ---------- */}
-        <View style={s.section}>
-          <Text style={s.h2}>청구 내역</Text>
-          <View style={s.thead}>
-            <Text style={[s.cell, s.center, { width: P.no }]}>#</Text>
-            <Text style={[s.cell, { flex: 1 }]}>제품</Text>
-            <Text style={[s.cell, s.right, { width: P.count }]}>수량</Text>
-            <Text style={[s.cell, s.right, { width: P.amount }]}>금액</Text>
-          </View>
-          {settlement.products.length === 0 ? (
-            <Text style={s.empty}>이 기간에 청구할 건이 없습니다.</Text>
-          ) : (
-            settlement.products.map((row, i) => (
-              <View key={row.key} style={s.tr}>
-                <Text style={[s.cell, s.center, s.muted, { width: P.no }]}>{i + 1}</Text>
-                <Text style={[s.cell, { flex: 1 }]}>{row.label}</Text>
-                <Text style={[s.cell, s.right, { width: P.count }]}>{row.count}</Text>
-                <Text style={[s.cell, s.right, { width: P.amount }]}>{won(row.amount)}</Text>
-              </View>
-            ))
-          )}
-          <View style={s.tfoot}>
-            <Text style={[s.cell, { flex: 1 }]}>보철 합계</Text>
-            <Text style={[s.cell, s.right, { width: P.count }]}>{unitCount}</Text>
-            <Text style={[s.cell, s.right, { width: P.amount }]}>{won(settlement.subtotal)}</Text>
-          </View>
-          {settlement.adjustment !== 0 && (
-            <View style={[s.tr, { fontWeight: 700 }]}>
-              <Text style={[s.cell, { flex: 1 }]}>조정 금액</Text>
-              <Text style={[s.cell, s.right, { width: P.amount }]}>{won(settlement.adjustment)}</Text>
-            </View>
-          )}
-          <View style={s.tfootTotal}>
-            <Text style={[s.cell, { flex: 1 }]}>합계</Text>
-            <Text style={[s.cell, s.right, { width: P.amount }]}>{won(settlement.total)}</Text>
-          </View>
+          <Text>
+            <Text style={s.muted}>발행일  </Text>
+            {day(issuedAt) || '미발행'}
+          </Text>
+          <Text>
+            <Text style={s.muted}>입금  </Text>
+            {day(paidAt) || '미입금'}
+          </Text>
         </View>
 
-        {/* ---------- 조정 내역 ---------- */}
-        {adjustments.length > 0 && (
-          <View style={s.section}>
-            <Text style={s.h2}>조정 내역</Text>
-            <View style={s.thead}>
-              <Text style={[s.cell, { width: 90 }]}>환자</Text>
-              <Text style={[s.cell, s.center, { width: 44 }]}>치식</Text>
-              <Text style={[s.cell, { flex: 1 }]}>제품</Text>
-              <Text style={[s.cell, { flex: 1 }]}>사유</Text>
-              <Text style={[s.cell, s.right, { width: 76 }]}>조정</Text>
+        {/* ---------- 한 줄 요약 ---------- */}
+        <View style={s.sums}>
+          <Sum first label="보철 합계" value={num(settlement.subtotal)} />
+          <Sum
+            label={adjusted.length > 0 ? `가격 조정 (${adjusted.length}건)` : '가격 조정'}
+            value={settlement.adjustment === 0 ? '0' : signed(settlement.adjustment)}
+          />
+          <Sum label="수량" value={String(unitCount)} />
+          <Sum strong label={parties.amountLabel} value={num(settlement.total)} />
+        </View>
+
+        {/* ---------- 품목별 ---------- */}
+        <View style={s.thead}>
+          <Text style={[s.cell, { flex: 1 }]}>품목</Text>
+          <Text style={[s.cell, s.right, { width: P.count }]}>수량</Text>
+          <Text style={[s.cell, s.right, { width: P.amount }]}>금액</Text>
+        </View>
+        {settlement.products.length === 0 ? (
+          <Text style={s.empty}>이 기간에 청구할 건이 없습니다.</Text>
+        ) : (
+          settlement.products.map((row) => (
+            <View key={row.key} style={s.tr}>
+              <Text style={[s.cell, { flex: 1 }]}>{row.label}</Text>
+              <Text style={[s.cell, s.right, { width: P.count }]}>{row.count}</Text>
+              <Text style={[s.cell, s.right, { width: P.amount }]}>{num(row.amount)}</Text>
             </View>
-            {adjustments.map((item) => (
-              <View key={item.itemId} style={s.tr}>
-                <Text style={[s.cell, { width: 90 }]}>{item.patientLabel}</Text>
-                <Text style={[s.cell, s.center, { width: 44 }]}>{item.toothNumber}</Text>
-                <Text style={[s.cell, { flex: 1 }]}>{item.label}</Text>
-                <Text style={[s.cell, { flex: 1 }]}>{item.adjustmentReason || '-'}</Text>
-                <Text style={[s.cell, s.right, { width: 76, fontWeight: 700 }]}>{won(item.adjustment)}</Text>
+          ))
+        )}
+        <View style={s.tfoot}>
+          <Text style={[s.cell, { flex: 1 }]}>합계</Text>
+          <Text style={[s.cell, s.right, { width: P.count }]}>{unitCount}</Text>
+          <Text style={[s.cell, s.right, { width: P.amount }]}>{num(settlement.total)}</Text>
+        </View>
+
+        {/* ---------- 상세 주문 내역 — 주문마다 한 덩어리 ---------- */}
+        <View style={s.h2Row}>
+          <Text style={s.h2}>상세 주문 내역</Text>
+          <Text style={{ fontSize: 8.5, color: SOFT }}>
+            총 {blocks.length}건 · {settlement.items.length}유닛
+          </Text>
+        </View>
+
+        {blocks.length === 0 ? (
+          <Text style={s.empty}>이 기간에 청구할 건이 없습니다.</Text>
+        ) : (
+          blocks.map((block) => {
+            const head = block.lines[0].first;
+            const hasAdj = block.lines.some((l) => l.adjustment !== 0);
+            return (
+              <View key={block.orderId} style={s.block} wrap={false}>
+                <View style={s.blockLeft}>
+                  <Text style={s.patient}>
+                    {head.patientLabel}
+                    {head.isRemake ? <Text style={{ color: WARN, fontSize: 8.5 }}>  재제작 {head.remakeSeq}차</Text> : null}
+                  </Text>
+                  <Text style={s.dates}>
+                    접수 {day(head.receivedAt)}
+                    {'\n'}배송 {day(head.shippedAt)}
+                  </Text>
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  {block.lines.map((line) => {
+                    const pink = line.items.filter((i) => i.hasGingival).length;
+                    return (
+                      <View key={line.key}>
+                        <View style={s.line}>
+                          <Text style={[s.cell, { flex: 1 }]}>
+                            {line.label}
+                            {pink > 0 ? <Text style={s.muted}> +핑크 {pink}</Text> : null}
+                          </Text>
+                          <Text style={[s.cell, { width: D.teeth, color: '#4A5567' }]}>
+                            {formatTeeth(line.teeth, line.isBridge)}
+                          </Text>
+                          <Text style={[s.cell, s.right, { width: D.count, color: '#4A5567' }]}>{line.count}</Text>
+                          {line.first.billable ? (
+                            <Text style={[s.cell, s.right, { width: D.amount }]}>{num(line.amount)}</Text>
+                          ) : (
+                            <Text style={[s.cell, s.right, { width: D.amount, color: WARN }]}>0 (재제작)</Text>
+                          )}
+                        </View>
+                        {line.items
+                          .filter((i) => i.adjustment !== 0)
+                          .map((i) => (
+                            <View key={i.itemId} style={s.adj}>
+                              <Text style={[s.cell, { flex: 1, paddingLeft: 12 }]}>
+                                조정 · {i.toothNumber}번 · {i.adjustmentReason || '사유 없음'}
+                              </Text>
+                              <Text style={[s.cell, s.right, { width: D.amount }]}>{signed(i.adjustment)}</Text>
+                            </View>
+                          ))}
+                      </View>
+                    );
+                  })}
+                  {block.lines.length > 1 || hasAdj ? <Text style={s.blockSum}>{num(block.amount)}</Text> : null}
+                </View>
               </View>
-            ))}
-          </View>
+            );
+          })
         )}
 
-        {/* ---------- 보철 세부내역 ---------- */}
-        <View style={s.section}>
-          <Text style={s.h2}>
-            보철 세부내역 ({lines.length}건 · {settlement.items.length}유닛)
+        {remakes.length > 0 && (
+          <Text style={s.note}>
+            재제작 {remakes.length}건은 청구하지 않습니다. 무엇을 다시 만들었는지 남기려고 함께 적었습니다.
           </Text>
-          <View style={s.thead}>
-            <Text style={[s.cell, { width: D.date }]}>접수일</Text>
-            <Text style={[s.cell, { width: D.date }]}>배송일</Text>
-            <Text style={[s.cell, { flex: 1 }]}>환자</Text>
-            <Text style={[s.cell, { flex: 1.3 }]}>제품</Text>
-            <Text style={[s.cell, { width: D.teeth }]}>치식</Text>
-            <Text style={[s.cell, s.right, { width: D.count }]}>수량</Text>
-            <Text style={[s.cell, s.right, { width: D.adj }]}>조정</Text>
-            <Text style={[s.cell, s.right, { width: D.amount }]}>금액</Text>
-          </View>
-          {lines.length === 0 ? (
-            <Text style={s.empty}>이 기간에 청구할 건이 없습니다.</Text>
-          ) : (
-            lines.map((line) => {
-              const pink = line.items.filter((i) => i.hasGingival).length;
-              return (
-                <View key={line.key} style={s.tr} wrap={false}>
-                  <Text style={[s.cell, { width: D.date }]}>{day(line.first.receivedAt)}</Text>
-                  <Text style={[s.cell, { width: D.date }]}>{day(line.first.shippedAt)}</Text>
-                  <Text style={[s.cell, { flex: 1 }]}>
-                    {line.first.patientLabel}
-                    {line.first.isRemake ? <Text style={s.warn}> {line.first.remakeSeq}차</Text> : null}
-                  </Text>
-                  <Text style={[s.cell, { flex: 1.3 }]}>
-                    {line.label}
-                    {pink > 0 ? <Text style={s.muted}> +핑크 {pink}</Text> : null}
-                  </Text>
-                  <Text style={[s.cell, { width: D.teeth }]}>{formatTeeth(line.teeth, line.isBridge)}</Text>
-                  <Text style={[s.cell, s.right, { width: D.count }]}>{line.count}</Text>
-                  <Text style={[s.cell, s.right, { width: D.adj }]}>{line.adjustment === 0 ? '' : won(line.adjustment)}</Text>
-                  {line.first.billable ? (
-                    <Text style={[s.cell, s.right, { width: D.amount }]}>{won(line.amount)}</Text>
-                  ) : (
-                    <Text style={[s.cell, s.right, { width: D.amount, color: WARN }]}>₩0 (재제작)</Text>
-                  )}
-                </View>
-              );
-            })
-          )}
-          {remakes.length > 0 && (
-            <Text style={s.note}>
-              재제작 {remakes.length}건은 청구하지 않습니다. 무엇을 다시 만들었는지 남기려고 함께 적었습니다.
+        )}
+
+        {/* ---------- 보내는 쪽과 입금 계좌 ---------- */}
+        <View style={s.issuer} wrap={false}>
+          <View style={{ flex: 1, paddingRight: 16 }}>
+            <Text style={s.issuerName}>{issuer.name}</Text>
+            <Text style={s.issuerLine}>
+              {issuerLine}
+              {issuer.address ? `${issuerLine ? '\n' : ''}${issuer.address}` : ''}
             </Text>
-          )}
+          </View>
+          {bank ? (
+            <View>
+              <Text style={{ fontSize: 8, fontWeight: 700, color: MUTED, textAlign: 'right' }}>입금 계좌</Text>
+              <Text style={{ marginTop: 2, fontSize: 10.5, fontWeight: 700, textAlign: 'right' }}>{bank}</Text>
+            </View>
+          ) : null}
         </View>
 
         {/* ---------- 꼬리 (쪽마다) ---------- */}
         <View style={s.footer} fixed>
-          <Text>이 문서는 DenFlow 에서 자동으로 만들어졌습니다. 금액이 다르면 발행처에 알려 주세요.</Text>
+          <Text>금액 단위는 원입니다. 이 문서는 DenFlow 에서 자동으로 만들어졌습니다. 금액이 다르면 발행처에 알려 주세요.</Text>
           <Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
         </View>
       </Page>
