@@ -6,6 +6,8 @@
 
 'use server';
 
+import { isPickupPlace } from '@/server/domain/pickup';
+
 import { revalidatePath } from 'next/cache';
 import {
   cancelPickupRequest,
@@ -41,10 +43,11 @@ function refreshPickupScreens() {
 }
 
 /** 치과: 수거 요청 */
-export async function submitPickupRequest(memo: string): Promise<PickupActionResult> {
+export async function submitPickupRequest(place: string, memo: string): Promise<PickupActionResult> {
+  if (!isPickupPlace(place)) return { ok: false, error: '수거 장소를 다시 골라 주세요' };
   if (typeof memo !== 'string') return { ok: false, error: '메모를 다시 적어 주세요' };
 
-  const result = await requestPickup(memo);
+  const result = await requestPickup(place, memo);
   if (result.ok) refreshPickupScreens();
   return result;
 }

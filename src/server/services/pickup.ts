@@ -20,7 +20,8 @@ import {
   canCancelPickup,
   canCompletePickup,
   canRejectPickup,
-  cleanPickupMemo,
+  pickupMemoWithPlace,
+  type PickupPlace,
   cleanRejectReason,
   PENDING_PICKUP,
 } from '@/server/domain/pickup';
@@ -143,14 +144,15 @@ export type PickupActionResult = { ok: true } | { ok: false; error: string };
  * ★ 받는 곳은 DB 가 센터로 채웁니다 (pickup_default_lab). 종 알림도 DB 가 올립니다.
  *   여기서는 폰 푸시만 보냅니다.
  */
-export async function requestPickup(rawMemo: string): Promise<PickupActionResult> {
+export async function requestPickup(place: PickupPlace, rawMemo: string): Promise<PickupActionResult> {
   const session = await getSession();
   if (!session?.orgId || session.orgType !== 'clinic') {
     return { ok: false, error: '치과 계정에서만 수거를 요청할 수 있습니다' };
   }
 
   const supabase = await createClient();
-  const memo = cleanPickupMemo(rawMemo);
+  // 어디서 가져가는지를 메모 맨 앞에 — 센터가 복사하는 글에 같이 들어갑니다
+  const memo = pickupMemoWithPlace(place, rawMemo);
 
   const { data: waiting } = await supabase
     .from('pickup_requests')

@@ -15,13 +15,21 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { submitPickupCancel, submitPickupRequest } from '@/server/actions/pickup';
-import { PICKUP_MEMO_MAX, PICKUP_NOTICE, PICKUP_PHRASES } from '@/server/domain/pickup';
+import {
+  PICKUP_MEMO_MAX,
+  PICKUP_NOTICE,
+  PICKUP_PHRASES,
+  PICKUP_PLACE_DEFAULT,
+  PICKUP_PLACES,
+  type PickupPlace,
+} from '@/server/domain/pickup';
 
 export default function PickupRequestButton({ demo = false, visit }: { demo?: boolean; visit?: string }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [memo, setMemo] = useState('');
+  const [place, setPlace] = useState<PickupPlace>(PICKUP_PLACE_DEFAULT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -29,11 +37,12 @@ export default function PickupRequestButton({ demo = false, visit }: { demo?: bo
     if (demo) return setOpen(false);
     setBusy(true);
     setError('');
-    const result = await submitPickupRequest(memo);
+    const result = await submitPickupRequest(place, memo);
     setBusy(false);
     if (!result.ok) return setError(result.error);
     setOpen(false);
     setMemo('');
+    setPlace(PICKUP_PLACE_DEFAULT);
     startTransition(() => router.refresh());
   }
 
@@ -57,9 +66,12 @@ export default function PickupRequestButton({ demo = false, visit }: { demo?: bo
       {open && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="수거 요청">
           <div className="w-full max-w-[440px] rounded-2xl bg-white p-6">
-            <h3 className="text-[17px] font-extrabold tracking-[-0.02em] text-[#101828]">수거를 요청할까요?</h3>
+            <h3 className="text-[17px] font-extrabold tracking-[-0.02em] text-[#101828]">수거 요청</h3>
             <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#667085]">
-              요청하면 덴플로우가 배송 기사를 보냅니다. 접수되면 상태가 「접수함」 으로 바뀝니다.
+              {/* 한 줄에 한 가지씩 — 사용자 "문단 끊어서" (2026-12-09) */}
+              배송 기사님이 치과로 방문하여 수거합니다.
+              <br />
+              {PICKUP_PLACES.find((p) => p.key === place)?.guide}
             </p>
             {/* ★ 언제 오는지 — 리페어 창과 같은 글입니다 */}
             {visit ? (
@@ -72,7 +84,28 @@ export default function PickupRequestButton({ demo = false, visit }: { demo?: bo
               <p className="mt-2.5 rounded-lg bg-[#EFF6FF] px-3 py-2 text-[13px] font-semibold text-[#1554C8]">{PICKUP_NOTICE}</p>
             )}
 
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            {/* ★ 어디서 가져가는가 — 기사는 대개 문 열기 전에 옵니다. 그래서 보관함이 기본입니다 */}
+            <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="수거 장소">
+              {PICKUP_PLACES.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={place === p.key}
+                  onClick={() => setPlace(p.key)}
+                  className={
+                    'h-11 rounded-xl border text-[13.5px] transition-colors ' +
+                    (place === p.key
+                      ? 'border-[#1279E8] bg-[#EFF6FF] font-bold text-[#1554C8]'
+                      : 'border-[#D0D5DD] text-[#475467] hover:border-[#98A2B3]')
+                  }
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {PICKUP_PHRASES.map((phrase) => (
                 <button
                   key={phrase}

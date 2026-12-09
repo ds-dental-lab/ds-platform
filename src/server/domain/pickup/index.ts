@@ -116,11 +116,38 @@ export const PICKUP_MEMO_MAX = 200;
 
 /** 눌러서 넣는 글. 치과가 매번 같은 말을 치지 않게 합니다 */
 export const PICKUP_PHRASES: readonly string[] = [
-  '데스크에 보관 중입니다',
-  '오전 중에 부탁드립니다',
+  '모델도 같이 보냅니다',
   '점심시간(1시~2시)은 피해 주세요',
   '급한 건입니다',
 ];
+
+/**
+ * 어디서 가져가는가 (사용자 2026-12-09 — "보통 새벽 아침에 수거해 가거든 · 디폴트는 보관함").
+ *
+ * ★ 기사는 대개 치과 문 열기 전에 옵니다. 그래서 **보관함이 기본**입니다.
+ *   데스크는 진료 시간에 사람이 건네야 할 때만 고릅니다.
+ * ★ 표에 칸을 새로 만들지 않고 **메모 맨 앞에 붙입니다** — 센터가 복사해 업체 앱에 넣는 글에
+ *   그대로 들어가야 하는 말이라, 메모와 한 덩어리인 편이 맞습니다.
+ */
+export type PickupPlace = 'box' | 'desk';
+
+export const PICKUP_PLACE_DEFAULT: PickupPlace = 'box';
+
+export const PICKUP_PLACES: readonly { key: PickupPlace; label: string; guide: string; memo: string }[] = [
+  { key: 'box', label: '보관함에 넣어 둘게요', guide: '보관함에 넣어 주세요.', memo: '보관함 수거' },
+  { key: 'desk', label: '데스크로 방문해 주세요', guide: '데스크에 맡겨 주세요.', memo: '데스크 방문' },
+];
+
+export function isPickupPlace(value: unknown): value is PickupPlace {
+  return value === 'box' || value === 'desk';
+}
+
+/** 장소를 메모 앞에 붙인 한 줄 — '보관함 수거 · 급한 건입니다' */
+export function pickupMemoWithPlace(place: PickupPlace, rawMemo: string): string {
+  const head = PICKUP_PLACES.find((p) => p.key === place)?.memo ?? '';
+  const memo = cleanPickupMemo(rawMemo);
+  return (memo ? `${head} · ${memo}` : head).slice(0, PICKUP_MEMO_MAX + 12);
+}
 
 export function cleanPickupMemo(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, PICKUP_MEMO_MAX);

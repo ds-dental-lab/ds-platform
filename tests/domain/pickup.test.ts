@@ -147,3 +147,21 @@ describe('수거 요청 거절 (2026-12-09)', () => {
     expect(cleanRejectReason('   ')).toBe('');
   });
 });
+
+import { isPickupPlace, pickupMemoWithPlace, PICKUP_PLACE_DEFAULT } from '@/server/domain/pickup';
+
+describe('수거 장소 — 보관함이 기본 (2026-12-09)', () => {
+  it('기본은 보관함', () => {
+    expect(PICKUP_PLACE_DEFAULT).toBe('box');
+  });
+
+  it('장소를 메모 맨 앞에 붙인다', () => {
+    expect(pickupMemoWithPlace('box', '')).toBe('보관함 수거');
+    expect(pickupMemoWithPlace('desk', ' 급한  건입니다 ')).toBe('데스크 방문 · 급한 건입니다');
+  });
+
+  it('모르는 값은 장소가 아니다', () => {
+    expect(isPickupPlace('desk')).toBe(true);
+    expect(isPickupPlace('roof')).toBe(false);
+  });
+});
