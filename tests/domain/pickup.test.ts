@@ -98,3 +98,52 @@ describe('같은 보철의 리페어를 두 번 넣지 않게 (2026-12-09)', () 
     expect(repairAlreadyRunning([16], [{ orderNo: 'ORD-1', status: 'completed', teeth: [16] }])).toBeNull();
   });
 });
+
+import { canRejectPickup, cleanRejectReason, pickupVisitDate, pickupVisitLabel } from '@/server/domain/pickup';
+
+describe('방문 예정일 — 요청 다음날, 일요일·공휴일 건너뜀 (2026-12-09)', () => {
+  it('평일에 요청하면 다음날', () => {
+    expect(pickupVisitDate('2026-12-09T01:00:00Z', {})).toBe('2026-12-10');
+  });
+
+  it('토요일에 요청하면 일요일을 건너 월요일', () => {
+    expect(pickupVisitDate('2026-12-12T03:00:00Z', {})).toBe('2026-12-14');
+  });
+
+  it('다음날이 공휴일이면 그다음 날', () => {
+    expect(pickupVisitDate('2026-12-24T03:00:00Z', { '2026-12-25': '성탄절' })).toBe('2026-12-26');
+  });
+
+  it('한국 시간으로 자른다 — UTC 로는 전날인 아침 요청', () => {
+    // 12월 10일 08:30 KST = 12월 9일 23:30 UTC
+    expect(pickupVisitDate('2026-12-09T23:30:00Z', {})).toBe('2026-12-11');
+  });
+
+  it('글자', () => {
+    expect(pickupVisitLabel('2026-12-10')).toBe('12.10 (목) 오전');
+  });
+});
+
+describe('수거 요청 거절 (2026-12-09)', () => {
+  const base = { viewerOrgType: 'design_center', orderId: null, pickupStatus: 'open' };
+
+  it('센터가, 치과가 직접 낸 수거대기 요청만', () => {
+    expect(canRejectPickup(base)).toBe(true);
+    expect(canRejectPickup({ ...base, viewerOrgType: 'clinic' })).toBe(false);
+    expect(canRejectPickup({ ...base, viewerOrgType: 'lab' })).toBe(false);
+  });
+
+  it('주문에 딸린 수거는 못 한다 — 제작 잠금이 풀린다', () => {
+    expect(canRejectPickup({ ...base, orderId: 'o1' })).toBe(false);
+  });
+
+  it('업체를 부른 뒤에는 못 한다', () => {
+    expect(canRejectPickup({ ...base, pickupStatus: 'assigned' })).toBe(false);
+    expect(canRejectPickup({ ...base, pickupStatus: 'done' })).toBe(false);
+  });
+
+  it('사유는 다듬고, 빈 글은 빈 글로 남긴다', () => {
+    expect(cleanRejectReason('  중복\n 요청입니다  ')).toBe('중복 요청입니다');
+    expect(cleanRejectReason('   ')).toBe('');
+  });
+});

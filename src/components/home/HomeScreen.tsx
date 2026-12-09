@@ -413,7 +413,7 @@ export default function HomeScreen({
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[14px] font-bold tracking-tight text-[#1A2130]">수거요청</h2>
             {/* ★ 치과는 여기서 수거를 요청하고, 센터는 모아 보는 화면으로 갑니다 (2026-12-09) */}
-            {sector === 'clinic' && <PickupRequestButton />}
+            {sector === 'clinic' && <PickupRequestButton visit={summary.pickupVisitIfNow} />}
             {sector === 'design_center' && canSeeMoney && (
               <Link href="/design/pickups" className="text-[12.5px] font-semibold text-[#1279E8] hover:underline">
                 업체 부르기 ›
@@ -482,12 +482,14 @@ function PickupRow({
   // ★ 주문 없이 낸 수거는 무엇을 가져가는지 모릅니다 — 종류를 지어내지 않습니다
   const title =
     (row.orderId ? `${PICKUP_KIND_LABEL[row.kind] ?? row.kind} 수거` : '수거 요청') +
+    (row.visit ? ` · ${row.visit} 방문 예정` : '') +
     (row.memo ? ` · ${row.memo}` : '');
 
   const body = (
     <>
       <span className="truncate text-[#4A5567]">{row.clinicName}</span>
-      <span className="tabular-nums text-[#4A5567]">{row.dueDate}</span>
+      {/* ★ 주문 없이 낸 수거는 요청시한이 없습니다 — 그 칸에 방문 예정일을 적습니다 (2026-12-09) */}
+      <span className="tabular-nums text-[#4A5567]">{row.dueDate || row.visit}</span>
       <span
         className={
           'truncate text-[12.5px] font-semibold ' +

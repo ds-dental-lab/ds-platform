@@ -10,6 +10,7 @@ import { revalidatePath } from 'next/cache';
 import {
   cancelPickupRequest,
   completePickup,
+  rejectPickupRequest,
   requestPickup,
   setPickupBooked,
   type PickupActionResult,
@@ -66,3 +67,12 @@ export async function submitPickupBooked(pickupId: string, booked: boolean): Pro
   return result;
 }
 
+/** 센터: 치과의 수거 요청 거절 — 사유는 치과에 그대로 갑니다 */
+export async function submitPickupReject(pickupId: string, reason: string): Promise<PickupActionResult> {
+  if (typeof pickupId !== 'string' || pickupId.length > 64) return { ok: false, error: '잘못된 요청입니다' };
+  if (typeof reason !== 'string') return { ok: false, error: '사유를 다시 적어 주세요' };
+
+  const result = await rejectPickupRequest(pickupId, reason);
+  if (result.ok) refreshPickupScreens();
+  return result;
+}

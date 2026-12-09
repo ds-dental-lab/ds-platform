@@ -19,10 +19,12 @@ import { changeOrderStatus } from '@/server/services/order-status';
 import {
   canCancelPickup,
   canCompletePickup,
+  canRejectPickup,
   cleanPickupMemo,
+  cleanRejectReason,
   PENDING_PICKUP,
 } from '@/server/domain/pickup';
-import { publishPickupRequested } from '@/server/events/pickup';
+import { publishPickupRejected, publishPickupRequested } from '@/server/events/pickup';
 
 export type PickupResult =
   | { ok: true; movedToProduction: boolean }
@@ -249,3 +251,60 @@ export async function cancelPickupRequest(pickupId: string): Promise<PickupActio
   return { ok: true };
 }
 
+/**
+ * 센터가 치과의 수거 요청을 거절합니다 (2026-12-09 — 사용자 "거절 버튼").
+ *
+ * ★ 지우지 않고 **취소로 닫습니다** — 치과의 취소와 같은 끝이고, 기록이 남습니다.
+ * ★ 사유는 치과의 종과 폰으로 갑니다. 수거요청 표에 사유 칸은 없습니다 — 알림에 남습니다.
+ * ★ 닫는 것과 알리는 것은 따로입니다. 알림이 실패해도 거절은 된 것입니다 (publish 가 삼킵니다).
+ */
+export async function rejectPickupRequest(pickupId: string, rawReason: string): Promise<PickupActionResult> {
+  const session = await getSession();
+  if (!session?.orgId || session.orgType !== 'design_center') {
+    return { ok: false, error: '디자인센터에서만 할 수 있습니다' };
+  }
+
+  const reason = cleanRejectReason(rawReason);
+  if (!reason) return { ok: false, error: '거절하는 까닭을 적어 주세요. 치과에 그대로 전해집니다' };
+
+  const supabase = await createClient();
+
+  const { data: pickup } = await supabase
+    .from('pickup_requests')
+    .select('id, clinic_org_id, order_id, status')
+    .eq('id', pickupId)
+    .maybeSingle();
+
+  if (!pickup) return { ok: false, error: '수거요청을 찾을 수 없습니다' };
+
+  if (
+    !canRejectPickup({
+      viewerOrgType: session.orgType,
+      orderId: pickup.order_id as string | null,
+      pickupStatus: pickup.status as string,
+    })
+  ) {
+    return {
+      ok: false,
+      error: pickup.order_id
+        ? '주문에 딸린 수거는 여기서 거절할 수 없습니다'
+        : '수거대기인 요청만 거절할 수 있습니다. 새로고침해 주세요',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('pickup_requests')
+    .update({ status: 'cancelled' })
+    .eq('id', pickupId)
+    .eq('status', 'open')
+    .is('order_id', null)
+    .select('id');
+
+  if (error) return { ok: false, error: `거절하지 못했습니다: ${error.message}` };
+  if (!data || data.length === 0) {
+    return { ok: false, error: '이미 바뀐 수거요청입니다. 새로고침해 주세요' };
+  }
+
+  await publishPickupRejected(pickup.clinic_org_id as string, reason);
+  return { ok: true };
+}

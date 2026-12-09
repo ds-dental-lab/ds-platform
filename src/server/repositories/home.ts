@@ -29,7 +29,8 @@ import {
   keepsAfterHandoff,
 } from '@/server/domain/worklist';
 import { listNotices, type NoticeRow } from '@/server/repositories/notice';
-import { pickupStillListed, pickupWaiting } from '@/server/domain/pickup';
+import { pickupStillListed, pickupVisitDate, pickupVisitLabel, pickupWaiting } from '@/server/domain/pickup';
+import { getHolidayMap } from '@/server/repositories/holiday';
 import { nextShipDay, shipDayLabel } from '@/server/domain/due-date';
 import type { OrderStatus, Sector } from '@/server/domain/order-status';
 import { inIssueFilter, pickIssue, type IssueType } from '@/server/domain/order-list';
@@ -54,6 +55,8 @@ export interface HomePickup {
   status: string;
   /** 무엇을 가져가는가 — 보철물 · 모델 · 인상체 */
   kind: string;
+  /** 방문 예정 — '12.10 (수) 오전'. 아직 안 가져간 것에만 */
+  visit: string;
   /** 아직 안 가져갔는가 */
   waiting: boolean;
 }
@@ -105,6 +108,8 @@ export interface HomeSummary {
   nextDay: { date: string; label: string };
   /** 아직 안 가져간 수거 */
   pickups: HomePickup[];
+  /** 지금 수거를 요청하면 방문하는 날 — '12.10 (수) 오전' */
+  pickupVisitIfNow: string;
   /** 왼쪽 위 금액 카드. 세는 기준이 섹터마다 다릅니다 (home-money) */
   money: HomeMoney;
   /** 디자인센터 작업 리스트. 급한 것부터 */
@@ -278,6 +283,8 @@ export async function getHomeSummary(): Promise<HomeSummary> {
     nextDeliveries,
     nextDay: { date: nextDate, label: shipDayLabel(today, nextDate) },
     pickups: await pickups,
+    // 지금 누르면 언제 오는가 — 치과의 수거 요청 창이 날짜로 적습니다
+    pickupVisitIfNow: pickupVisitLabel(pickupVisitDate(new Date().toISOString(), await getHolidayMap())),
     money: await money,
     worklist: mine,
     handedToday: await handed,
@@ -435,6 +442,7 @@ const PICKUP_SHOWN = 10;
 async function listOpenPickups(
   supabase: Awaited<ReturnType<typeof createClient>>,
 ): Promise<HomePickup[]> {
+  const holidays = await getHolidayMap();
   const { data } = await supabase
     .from('pickup_requests')
     .select(
@@ -453,6 +461,7 @@ async function listOpenPickups(
     kind: string;
     status: string;
     memo: string | null;
+    created_at: string;
     order_id: string | null;
     clinic_org_id: string;
     requester: { name: string } | null;
@@ -489,6 +498,7 @@ async function listOpenPickups(
       status: row.status,
       kind: row.kind,
       waiting: pickupWaiting(row.status),
+      visit: pickupWaiting(row.status) ? pickupVisitLabel(pickupVisitDate(row.created_at, holidays)) : '',
     }));
 }
 

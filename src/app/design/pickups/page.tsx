@@ -7,6 +7,7 @@
 import { requireManagerSector } from '@/server/policies/session';
 import { listPickupBoard } from '@/server/repositories/pickup';
 import PickupBoard from '@/components/pickup/PickupBoard';
+import { todayInKst } from '@/server/domain/week';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: '수거' };
@@ -23,7 +24,7 @@ export default async function DesignPickupsPage() {
           치과가 요청했거나 주문에 딸려 선 수거입니다. 주소를 복사해 배송 업체에 신청한 뒤 「업체 신청함」 을 눌러 주세요.
         </p>
       </div>
-      <PickupBoard rows={rows} viewerOrgId={session.orgId} orderBase="/design/orders" />
+      <PickupBoard rows={rows} viewerOrgId={session.orgId} orderBase="/design/orders" today={todayInKst()} />
     </div>
   );
 }

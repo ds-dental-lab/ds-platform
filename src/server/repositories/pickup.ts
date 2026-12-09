@@ -11,6 +11,8 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import type { PickupRequestRow } from '@/lib/format/pickup';
+import { getHolidayMap } from '@/server/repositories/holiday';
+import { pickupVisitDate } from '@/server/domain/pickup';
 
 export type { PickupRequestRow };
 
@@ -66,6 +68,8 @@ export interface PickupBoardRow {
   destName: string | null;
   destAddress: string | null;
   destTel: string | null;
+  /** 방문 예정일 — 요청 다음날, 일요일·공휴일 건너뜀 (셈한 값) */
+  visitDate: string;
 }
 
 /**
@@ -75,6 +79,7 @@ export interface PickupBoardRow {
  * ★ 지운 주문에 딸린 것은 세우지 않습니다 (HOME 과 같은 규칙).
  */
 export async function listPickupBoard(): Promise<PickupBoardRow[]> {
+  const holidays = await getHolidayMap();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -116,6 +121,7 @@ export async function listPickupBoard(): Promise<PickupBoardRow[]> {
       status: r.status,
       memo: r.memo,
       createdAt: r.created_at,
+      visitDate: pickupVisitDate(r.created_at, holidays),
       orderId: r.order_id,
       orderNo: r.order?.order_no ?? null,
       patientLabel: r.order?.patient_label ?? null,

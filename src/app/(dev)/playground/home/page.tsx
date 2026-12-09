@@ -28,6 +28,7 @@ const BLANK: HomeSummary = {
   nextDeliveries: [],
   nextDay: { date: '2026-08-14', label: '내일' },
   pickups: [],
+  pickupVisitIfNow: '12.10 (목) 오전',
   money: { current: EMPTY_BUCKET, trend: [], basis: 'period', countBy: 'received' },
   worklist: [],
   handedToday: 0,
@@ -36,6 +37,7 @@ const BLANK: HomeSummary = {
 
 /** 한창 도는 조직 */
 const BUSY: HomeSummary = {
+  pickupVisitIfNow: '12.10 (목) 오전',
   statusCounts: {
     rescan: 2,
     received: 7,
@@ -65,6 +67,7 @@ const BUSY: HomeSummary = {
       status: 'open',
       kind: 'model',
       waiting: true,
+    visit: '12.10 (목) 오전',
     },
     {
       id: 'p2',
@@ -76,6 +79,7 @@ const BUSY: HomeSummary = {
       status: 'done',
       kind: 'impression',
       waiting: false,
+    visit: '',
     },
   ],
   money: {

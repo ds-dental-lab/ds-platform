@@ -14,7 +14,7 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendPushToOrgs } from '@/server/events/push';
 import { getDesignCenterTargets } from '@/server/repositories/approval-alert';
-import { pickupPush } from '@/server/domain/pickup';
+import { pickupPush, pickupRejectedNotice } from '@/server/domain/pickup';
 
 export async function publishPickupRequested(clinicOrgId: string, memo: string): Promise<void> {
   try {
@@ -28,5 +28,35 @@ export async function publishPickupRequested(clinicOrgId: string, memo: string):
     await sendPushToOrgs(new Map([[targets.orgId, pickupPush({ clinicName, memo })]]));
   } catch (error) {
     console.error('[events] 수거 요청 푸시 실패', error);
+  }
+}
+
+/**
+ * 수거 요청을 거절했다고 치과에 알립니다 — 종과 폰 (2026-12-09).
+ *
+ * ★ 관리자 열쇠로 넣습니다. 주문 없는 수거라 "같은 주문에 매인 사이" 규칙(can_notify)을
+ *   못 지납니다. 누가 거절할 수 있는지는 부르는 쪽(services/pickup)이 이미 봤습니다.
+ * ★ 실패해도 던지지 않습니다 — 거절은 이미 된 것입니다.
+ */
+export async function publishPickupRejected(clinicOrgId: string, reason: string): Promise<void> {
+  try {
+    const notice = pickupRejectedNotice(reason);
+    const admin = createAdminClient();
+
+    const { error } = await admin.from('notifications').insert({
+      org_id: clinicOrgId,
+      channel: 'in_app',
+      status: 'sent',
+      event_type: 'pickup.rejected',
+      title: notice.title,
+      body: notice.body,
+      link: notice.link,
+      payload: {},
+    });
+    if (error) console.error('[events] 수거 거절 종 알림 실패', error);
+
+    await sendPushToOrgs(new Map([[clinicOrgId, notice]]));
+  } catch (error) {
+    console.error('[events] 수거 거절 알림 실패', error);
   }
 }

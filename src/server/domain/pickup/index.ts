@@ -17,6 +17,7 @@
 // =========================================================
 
 import type { OrderStatus } from '../order-status';
+import { addDays, getWeekday, todayInKst, WEEKDAY_LABEL, type IsoDate } from '../week';
 
 /** 여기까지 오면 물건이 이미 나갔습니다 — 수거는 끝난 이야기입니다 */
 const SHIPPED: OrderStatus[] = ['shipping', 'completed', 'cancelled'];
@@ -249,3 +250,63 @@ export function repairAlreadyRunning(
   return null;
 }
 
+// ---------- 방문 예정일 (2026-12-09 — 사용자 "요청일 표시") ----------
+
+/**
+ * 요청한 날의 **다음날**, 일요일과 공휴일은 건너뜁니다 — PICKUP_NOTICE 의 글을 날짜로 옮긴 것입니다.
+ *
+ * ★ 요청 시각은 안 봅니다. 밤 11시에 눌러도 다음날 오전입니다 (사용자 확인: "수거요청 시 다음날 오전").
+ * ★ 날짜는 한국 시간으로 자릅니다 — 서버는 UTC 라 그대로 자르면 아침 9시 전 요청이 하루 밀립니다.
+ * ★ 셈한 값입니다, 저장한 값이 아닙니다. 업체와 연동하면 그쪽이 준 날짜로 바꿉니다.
+ */
+export function pickupVisitDate(createdAt: string, holidays: Record<string, string>): IsoDate {
+  let day = addDays(todayInKst(new Date(createdAt)), 1);
+  // 연휴가 아무리 길어도 끝납니다 — 그래도 표가 틀어졌을 때 멈추지 않게 한도를 둡니다
+  for (let i = 0; i < 30 && (getWeekday(day) === 0 || holidays[day]); i += 1) day = addDays(day, 1);
+  return day;
+}
+
+/** '12.10 (수) 오전' */
+export function pickupVisitLabel(date: IsoDate): string {
+  return `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))} (${WEEKDAY_LABEL[getWeekday(date)]}) 오전`;
+}
+
+// ---------- 거절 (2026-12-09 — 사용자 "거절 버튼") ----------
+
+/**
+ * ★ **치과가 직접 낸 요청만, 수거대기일 때만** 거절합니다.
+ *     주문에 딸린 수거  거절하면 "물건 받기 전 제작 금지" 잠금이 풀립니다 — 주문 쪽에서 다룰 일입니다.
+ *     업체 신청함       이미 기사를 불렀습니다. 되돌리기를 먼저 누르게 합니다 — 업체에도 취소해야 하니까요.
+ * ★ **사유는 꼭 적습니다.** 치과는 왜 안 오는지 알아야 다음에 무엇을 할지 정합니다.
+ */
+export function canRejectPickup(args: {
+  viewerOrgType: string | null;
+  orderId: string | null;
+  pickupStatus: string;
+}): boolean {
+  return args.viewerOrgType === 'design_center' && args.orderId === null && args.pickupStatus === 'open';
+}
+
+export const PICKUP_REJECT_MAX = 100;
+
+/** 눌러서 넣는 사유 */
+export const PICKUP_REJECT_REASONS: readonly string[] = [
+  '이미 다른 건으로 방문이 잡혀 있습니다',
+  '중복 요청입니다',
+  '오늘은 접수가 마감되었습니다',
+  '전화로 다시 안내드리겠습니다',
+];
+
+export function cleanRejectReason(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim().slice(0, PICKUP_REJECT_MAX);
+}
+
+/** 치과의 종과 폰에 뜨는 글 */
+export function pickupRejectedNotice(reason: string): { title: string; body: string; link: string; tag: string } {
+  return {
+    title: '수거 요청을 접수하지 못했습니다',
+    body: `사유: ${reason}\n필요하시면 수거 요청을 다시 눌러 주세요.`,
+    link: '/clinic',
+    tag: 'pickup-rejected',
+  };
+}

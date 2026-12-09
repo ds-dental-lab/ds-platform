@@ -31,6 +31,7 @@ function row(over: Partial<PickupBoardRow>): PickupBoardRow {
     destName: null,
     destAddress: null,
     destTel: null,
+    visitDate: '2026-12-10',
     ...over,
   };
 }
@@ -40,7 +41,7 @@ const ROWS: PickupBoardRow[] = [
   row({ id: 'b', clinicName: '미소치과', clinicOrgId: 'c2', labOrgId: 'lab1', destName: '시연기공소', destAddress: '서울시 송파구 시연길 7, 2층', destTel: '02-111-0000', orderId: 'o1', orderNo: 'ORD-261209-003', patientLabel: '김O서 (F/42)', memo: '인상체 수거', address: '서울시 강동구 시연대로 12', tel: '02-000-0000', createdAt: '2026-12-09T02:40:00Z' }),
   row({ id: 'e', clinicName: '미소치과', clinicOrgId: 'c2', memo: '모델도 같이 보냅니다', address: '서울시 강동구 시연대로 12', tel: '02-000-0000', createdAt: '2026-12-09T02:55:00Z' }),
   row({ id: 'c', clinicName: '하늘치과', clinicOrgId: 'c3', address: null, tel: null, createdAt: '2026-12-09T03:05:00Z' }),
-  row({ id: 'd', clinicName: '고운이치과', clinicOrgId: 'c4', status: 'assigned', memo: '급한 건입니다', createdAt: '2026-12-08T07:20:00Z' }),
+  row({ id: 'd', clinicName: '고운이치과', clinicOrgId: 'c4', status: 'assigned', memo: '급한 건입니다', createdAt: '2026-12-07T07:20:00Z', visitDate: '2026-12-08' }),
 ];
 
 export default async function PickupsPlayground({ searchParams }: { searchParams: Promise<{ empty?: string }> }) {
@@ -52,10 +53,10 @@ export default async function PickupsPlayground({ searchParams }: { searchParams
         <div className="flex items-center justify-between">
           <h1 className="text-[22px] font-extrabold tracking-[-0.03em] text-[#101828]">수거</h1>
           <div className="flex items-center gap-2 text-[12.5px] text-[#667085]">
-            치과 HOME 의 단추 → <PickupRequestButton demo />
+            치과 HOME 의 단추 → <PickupRequestButton demo visit="12.10 (목) 오전" />
           </div>
         </div>
-        <PickupBoard rows={q.empty ? [] : ROWS} viewerOrgId={CENTER} orderBase="/design/orders" demo />
+        <PickupBoard rows={q.empty ? [] : ROWS} viewerOrgId={CENTER} orderBase="/design/orders" today="2026-12-09" demo />
       </div>
     </div>
   );

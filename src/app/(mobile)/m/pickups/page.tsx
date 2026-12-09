@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { requireManagerSector } from '@/server/policies/session';
 import { listPickupBoard } from '@/server/repositories/pickup';
 import PickupBoard from '@/components/pickup/PickupBoard';
+import { todayInKst } from '@/server/domain/week';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: '수거' };
@@ -22,7 +23,7 @@ export default async function MobilePickupsPage() {
         <span aria-hidden="true">&#8249;</span> 처리할 일
       </Link>
       <h1 className="mb-5 mt-4 text-[23px] font-extrabold tracking-[-0.4px] text-[var(--ink)]">수거</h1>
-      <PickupBoard rows={rows} viewerOrgId={session.orgId} orderBase="/m/orders" />
+      <PickupBoard rows={rows} viewerOrgId={session.orgId} orderBase="/m/orders" today={todayInKst()} />
     </main>
   );
 }
