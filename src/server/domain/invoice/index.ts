@@ -615,3 +615,25 @@ export function carryOverMonths(months: string[], yearMonth: string): string {
     .map((m) => (m.slice(0, 4) === year ? `${Number(m.slice(5, 7))}월` : `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`))
     .join(' · ');
 }
+
+// ---------- 청구서 머리의 받는 곳 (2026-12-09) ----------
+
+/** 사업자번호 열 자리를 000-00-00000 으로. 열 자리가 아니면 적힌 그대로 둡니다 */
+export function formatBizNo(bizNo: string | null | undefined): string {
+  const raw = (bizNo ?? '').trim();
+  const digits = raw.replace(/\D/g, '');
+  return digits.length === 10 ? `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}` : raw;
+}
+
+/**
+ * 받는 곳 이름 아래 글 — **두 줄**로 나눕니다 (사용자: "너무 길어 보이는데 · 줄바꿈으로 깔끔하게").
+ *   첫 줄  대표 · 사업자번호
+ *   둘째 줄 주소
+ * 없는 것은 빼고, 줄이 통째로 비면 그 줄도 뺍니다. 화면과 PDF 가 같이 씁니다.
+ */
+export function partyLines(party: { ceoName: string | null; bizNo: string | null; address: string | null }): string[] {
+  const who = [party.ceoName?.trim() && `대표 ${party.ceoName.trim()}`, formatBizNo(party.bizNo) && `사업자번호 ${formatBizNo(party.bizNo)}`]
+    .filter(Boolean)
+    .join(' · ');
+  return [who, party.address?.trim() ?? ''].filter(Boolean);
+}

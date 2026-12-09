@@ -473,3 +473,26 @@ describe('이월 미납 — 청구서의 참고 줄 (2026-12-09)', () => {
     expect(carryOverMonths(['2025-12', '2026-01'], '2026-02')).toBe('2025년 12월 · 1월');
   });
 });
+
+import { formatBizNo, partyLines } from '@/server/domain/invoice';
+
+describe('청구서 머리의 받는 곳 — 두 줄 (2026-12-09)', () => {
+  it('사업자번호 열 자리에 줄표를 넣는다', () => {
+    expect(formatBizNo('1234567890')).toBe('123-45-67890');
+    expect(formatBizNo('123-45-67890')).toBe('123-45-67890');
+    expect(formatBizNo('12345')).toBe('12345');
+    expect(formatBizNo(null)).toBe('');
+  });
+
+  it('대표·사업자번호 한 줄, 주소 한 줄', () => {
+    expect(partyLines({ ceoName: '홍길동', bizNo: '1234567890', address: '서울시 어딘가 1' })).toEqual([
+      '대표 홍길동 · 사업자번호 123-45-67890',
+      '서울시 어딘가 1',
+    ]);
+  });
+
+  it('없는 것은 빼고, 빈 줄은 안 만든다', () => {
+    expect(partyLines({ ceoName: null, bizNo: null, address: '서울시 어딘가 1' })).toEqual(['서울시 어딘가 1']);
+    expect(partyLines({ ceoName: null, bizNo: null, address: null })).toEqual([]);
+  });
+});

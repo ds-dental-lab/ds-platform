@@ -26,7 +26,7 @@ import path from 'node:path';
 import React from 'react';
 import { Document, Page, Text, View, Font, StyleSheet, renderToBuffer } from '@react-pdf/renderer';
 import { groupInvoiceLines, groupLinesByOrder, formatTeeth } from '@/server/domain/billing';
-import { carryOverMonths } from '@/server/domain/invoice';
+import { carryOverMonths, partyLines } from '@/server/domain/invoice';
 import type { InvoiceSheetProps } from '@/components/billing/InvoiceSheet';
 
 const FAMILY = 'NotoSansKR';
@@ -129,9 +129,8 @@ export function InvoicePdf(props: InvoiceSheetProps) {
   const P = { count: 50, amount: 90 };
   const D = { teeth: 84, count: 24, amount: 70 };
 
-  const receiverLine = [receiver.ceoName && `대표 ${receiver.ceoName}`, receiver.bizNo, receiver.address]
-    .filter(Boolean)
-    .join(' · ');
+  // 화면과 같은 두 줄 — 대표·사업자번호 / 주소
+  const receiverLine = partyLines(receiver).join('\n');
   const issuerLine = [issuer.ceoName && `대표 ${issuer.ceoName}`, issuer.bizNo && `사업자번호 ${issuer.bizNo}`]
     .filter(Boolean)
     .join(' · ');

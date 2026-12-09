@@ -34,7 +34,7 @@ import {
   invoiceFileName,
   type InvoiceParties,
 } from '@/server/domain/billing';
-import { carryOverMonths, type CarryOver } from '@/server/domain/invoice';
+import { carryOverMonths, partyLines, type CarryOver } from '@/server/domain/invoice';
 import { invoiceFont } from '@/lib/fonts';
 import PrintTitle from '@/components/billing/PrintTitle';
 import type { Settlement } from '@/server/repositories/billing';
@@ -107,8 +107,13 @@ export default function InvoiceSheet({
             {year}년 {month}월 {parties.title}
           </p>
           <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.04em]">{receiver.name}</h1>
-          <p className="mt-1 text-[11.5px] text-[#98A2B3]">
-            {[receiver.ceoName && `대표 ${receiver.ceoName}`, receiver.bizNo, receiver.address].filter(Boolean).join(' · ')}
+          {/* 한 줄에 다 붙이면 길어 보여 두 줄로 — 대표·사업자번호 / 주소 (화면·PDF 같은 규칙) */}
+          <p className="mt-1.5 text-[11.5px] leading-[1.6] text-[#98A2B3]">
+            {partyLines(receiver).map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
           </p>
         </div>
 
