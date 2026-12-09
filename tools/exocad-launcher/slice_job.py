@@ -41,6 +41,10 @@ DEFAULT_BED: tuple[float, float] | None = None
 SLICE_TIMEOUT = 180
 
 
+#: 혼자 돌려 볼 때 쓰는 자리 순서 파일 — 실제 에이전트의 것(AppData/DenFlow/plate_slot.json)과 따로 둡니다
+TEST_SLOT_STATE = Path.home() / ".denflow-test" / "plate_slot.json"
+
+
 class SliceError(RuntimeError):
     """자르다 실패. 메시지는 사람이 읽을 한 줄입니다"""
 
@@ -306,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rx", type=float, default=DEFAULT_RX)
     ap.add_argument("--ry", type=float, default=DEFAULT_RY)
     ap.add_argument("--rz", type=float, default=DEFAULT_RZ)
+    ap.add_argument("--center", action="store_true", help="자리를 돌리지 않고 판 가운데에 놓습니다 (옛 방식)")
     args = ap.parse_args(argv)
 
     from orca_profile import pick, ready
@@ -320,8 +325,20 @@ def main(argv: list[str] | None = None) -> int:
         print("프로파일이 없습니다: " + ", ".join(p.name for p in missing), file=sys.stderr)
         return 2
 
+    # ★★ 혼자 돌려 볼 때도 **자리를 돌립니다** (사용자 2026-12-09 — 시험 출력 다섯 장이 전부 판 가운데,
+    #   시작 압출선도 한곳에만 그어졌습니다. "배드 한곳에만 출력하면 접지력이 약해져서 균등하게").
+    #   주문의 길(deliver.py)과 같은 plate_slot 을 쓰되, **어디까지 돌았는지는 따로 적습니다** —
+    #   시험이 실제 에이전트의 순서 파일(AppData/DenFlow)을 건드리지 않게.
+    at = purge = None
+    if not args.center:
+        from plate_slot import take  # noqa: PLC0415
+
+        slot = take(TEST_SLOT_STATE)
+        at, purge = (slot.x, slot.y), slot.purge
+        print(f"자리: {slot.label}", file=sys.stderr)
+
     try:
-        got = build(args.stl, args.out, *prof.as_tuple(), rx=args.rx, ry=args.ry, rz=args.rz)
+        got = build(args.stl, args.out, *prof.as_tuple(), rx=args.rx, ry=args.ry, rz=args.rz, at=at, purge=purge)
     except SliceError as e:
         print(f"실패: {e}", file=sys.stderr)
         return 1
