@@ -93,14 +93,22 @@ export default function UnreadPing({ unreadCount }: UnreadPingProps) {
 }
 
 /**
- * 짧은 두 음.
+ * 알림 종소리 — 「딩동」 을 두 번.
+ *
+ * ★★ **크고 길게 바꿨습니다** (사용자 요청 2026-12-09 — "내가 알아차릴 수 있게 잘 들리는 걸로").
+ *   전에는 0.2초짜리 작은 두 음이었습니다. 사무실에서 튀지 않게 만든 것인데, 그래서
+ *   기계 소리에 묻혀 못 들었습니다. 수거 요청처럼 **바로 손을 써야 하는 신호**가 생겼으니
+ *   놓치지 않는 쪽이 맞습니다.
+ *     길이  0.2초 → 약 2초 (딩동 · 딩동)
+ *     크기  0.18 → 0.4, 배음을 얹어 작은 스피커에서도 들리게
+ * ★ 끄는 스위치는 그대로입니다 (종 안의 「소리」). 그 옆 「들어보기」 로 크기를 미리 듣습니다.
  *
  * ★ 실패해도 조용히 넘어갑니다.
  *   브라우저는 사람이 한 번도 안 누른 페이지에서 소리를 막습니다.
  *   막혔다고 화면에 무언가 띄우면, 소리가 필요 없는 사람에게
  *   쓸데없는 말을 거는 셈입니다. 제목은 어차피 바뀝니다.
  */
-async function beep(): Promise<void> {
+export async function beep(): Promise<void> {
   try {
     const Ctor =
       window.AudioContext ??
@@ -111,32 +119,54 @@ async function beep(): Promise<void> {
     const ctx = new Ctor();
     if (ctx.state === 'suspended') await ctx.resume();
 
-    const now = ctx.currentTime;
+    // ★ 음이 겹치는 순간에도 찢어지지 않게 한 번 눌러 줍니다
+    const out = ctx.createDynamicsCompressor();
+    out.connect(ctx.destination);
 
-    // 도 → 솔. 짧고 부드럽게, 사무실에서 튀지 않을 만큼만
-    play(ctx, 880, now, 0.09);
-    play(ctx, 1174, now + 0.1, 0.12);
+    const now = ctx.currentTime + 0.02;
+
+    for (const [hz, at] of CHIME) bell(ctx, out, hz, now + at);
 
     // 다 울리면 정리합니다 — 안 닫으면 탭마다 오디오가 쌓입니다
-    window.setTimeout(() => void ctx.close(), 600);
+    window.setTimeout(() => void ctx.close(), (CHIME_END + 0.3) * 1000);
   } catch {
     /* 소리는 덤입니다 */
   }
 }
 
-function play(ctx: AudioContext, hz: number, at: number, length: number): void {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+/** [주파수, 시작(초)] — 미 → 도 (딩동), 0.9초 뒤 한 번 더 */
+const CHIME: readonly (readonly [number, number])[] = [
+  [1318.5, 0],
+  [1046.5, 0.3],
+  [1318.5, 0.9],
+  [1046.5, 1.2],
+];
+const BELL_LENGTH = 0.9;
+const CHIME_END = 1.2 + BELL_LENGTH;
+const BELL_PEAK = 0.4;
 
-  osc.type = 'sine';
-  osc.frequency.value = hz;
+/** 종 한 번 — 기본음에 배음 둘을 얹고 길게 사그라지게 */
+function bell(ctx: AudioContext, out: AudioNode, hz: number, at: number): void {
+  const partials: readonly (readonly [number, number])[] = [
+    [1, 1],
+    [2, 0.35],
+    [3, 0.15],
+  ];
 
-  // 뚝 끊으면 '틱' 하는 잡음이 납니다. 서서히 줄입니다
-  gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.18, at + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  for (const [multiple, share] of partials) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(at);
-  osc.stop(at + length + 0.02);
+    osc.type = 'sine';
+    osc.frequency.value = hz * multiple;
+
+    // 뚝 끊으면 '틱' 하는 잡음이 납니다. 빠르게 올리고 서서히 줄입니다
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(BELL_PEAK * share, at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + BELL_LENGTH);
+
+    osc.connect(gain).connect(out);
+    osc.start(at);
+    osc.stop(at + BELL_LENGTH + 0.05);
+  }
 }

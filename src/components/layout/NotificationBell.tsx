@@ -15,6 +15,7 @@ import {
 } from '@/server/actions/notification';
 import { formatDateTime } from '@/lib/format/date';
 import UnreadPing, {
+  beep,
   isPingSoundOn,
   pingSoundDefault,
   setPingSound,
@@ -129,8 +130,18 @@ export default function NotificationBell({
                 label="소리"
                 on={sound}
                 onToggle={() => setPingSound(!sound)}
-                title={sound ? '새 알림에 두 음이 납니다' : '소리가 꺼져 있습니다'}
+                title={sound ? '새 알림에 종소리(딩동 두 번)가 납니다' : '소리가 꺼져 있습니다'}
               />
+              {/* ★ 크기를 미리 듣습니다 — 누른 적 없는 탭은 브라우저가 소리를 막는데, 이걸 누르면 풀립니다 (2026-12-09) */}
+              {sound && (
+                <button
+                  type="button"
+                  onClick={() => void beep()}
+                  className="ml-auto text-[12.5px] font-semibold text-[#1279E8] hover:underline"
+                >
+                  들어보기
+                </button>
+              )}
             </div>
 
             {notifications.length === 0 ? (
