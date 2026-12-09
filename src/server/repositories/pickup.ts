@@ -39,3 +39,115 @@ export async function countOpenPickups(): Promise<number> {
 
   return count ?? 0;
 }
+
+// ---------- 센터의 수거 화면 (2026-12-09) ----------
+
+export interface PickupBoardRow {
+  id: string;
+  kind: string;
+  status: string;
+  memo: string | null;
+  createdAt: string;
+  orderId: string | null;
+  orderNo: string | null;
+  patientLabel: string | null;
+  clinicOrgId: string;
+  /** 물건을 받는 곳 — 수거완료를 누를 수 있는 쪽 */
+  labOrgId: string | null;
+  clinicName: string;
+  /** 업체 앱에 불러 줄 것 */
+  address: string | null;
+  tel: string | null;
+}
+
+/**
+ * 아직 물건을 안 가져온 수거 — 수거대기와 업체 신청함.
+ *
+ * ★ RLS 가 거릅니다 — 센터는 거래 치과의 것만 봅니다.
+ * ★ 지운 주문에 딸린 것은 세우지 않습니다 (HOME 과 같은 규칙).
+ */
+export async function listPickupBoard(): Promise<PickupBoardRow[]> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('pickup_requests')
+    .select(
+      'id, kind, status, memo, created_at, order_id, clinic_org_id, lab_org_id, ' +
+        'clinic:organizations!pickup_requests_clinic_org_id_fkey(name, address, tel), ' +
+        'order:orders(order_no, patient_label, deleted_at)',
+    )
+    .in('status', ['open', 'assigned'])
+    .order('created_at', { ascending: true })
+    .limit(200);
+
+  if (error) {
+    console.error('[pickup] 수거 목록을 못 읽었습니다', error);
+    return [];
+  }
+
+  type Raw = {
+    id: string;
+    kind: string;
+    status: string;
+    memo: string | null;
+    created_at: string;
+    order_id: string | null;
+    clinic_org_id: string;
+    lab_org_id: string | null;
+    clinic: { name: string; address: string | null; tel: string | null } | null;
+    order: { order_no: string; patient_label: string | null; deleted_at: string | null } | null;
+  };
+
+  return ((data ?? []) as unknown as Raw[])
+    .filter((r) => r.order_id === null || (r.order !== null && !r.order.deleted_at))
+    .map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      status: r.status,
+      memo: r.memo,
+      createdAt: r.created_at,
+      orderId: r.order_id,
+      orderNo: r.order?.order_no ?? null,
+      patientLabel: r.order?.patient_label ?? null,
+      clinicOrgId: r.clinic_org_id,
+      labOrgId: r.lab_org_id,
+      clinicName: r.clinic?.name ?? '',
+      address: r.clinic?.address ?? null,
+      tel: r.clinic?.tel ?? null,
+    }));
+}
+
+/** 센터가 아직 업체를 안 부른 수거의 수 — 메뉴와 폰 홈의 숫자 */
+export async function countPickupsToBook(): Promise<number> {
+  const supabase = await createClient();
+
+  const { count } = await supabase
+    .from('pickup_requests')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'open');
+
+  return count ?? 0;
+}
+
+/** 이 치과가 주문 없이 낸 수거 가운데 아직 안 끝난 것 — 같은 요청을 두 번 내지 않게 */
+export async function listMyOpenPickupRequests(
+  clinicOrgId: string,
+): Promise<{ id: string; status: string; memo: string | null; createdAt: string }[]> {
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from('pickup_requests')
+    .select('id, status, memo, created_at')
+    .eq('clinic_org_id', clinicOrgId)
+    .is('order_id', null)
+    .in('status', ['open', 'assigned'])
+    .order('created_at', { ascending: false });
+
+  return ((data ?? []) as { id: string; status: string; memo: string | null; created_at: string }[]).map((r) => ({
+    id: r.id,
+    status: r.status,
+    memo: r.memo,
+    createdAt: r.created_at,
+  }));
+}
+

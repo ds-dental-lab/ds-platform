@@ -46,6 +46,8 @@ export interface HomePickup {
   clinicName: string;
   dueDate: string;
   memo: string;
+  /** 요청한 치과 — 취소 단추를 보일지 가릅니다 */
+  clinicOrgId: string;
   /** 눌러서 열 주문. 주문 없이 만든 수거면 null */
   orderId: string | null;
   /** open · assigned · done — 카드에 그대로 적습니다 */
@@ -436,7 +438,9 @@ async function listOpenPickups(
   const { data } = await supabase
     .from('pickup_requests')
     .select(
-      'id, kind, status, memo, created_at, order_id, ' +
+      'id, kind, status, memo, created_at, order_id, clinic_org_id, ' +
+        // ★ 주문 없이 낸 수거는 주문에서 치과 이름을 못 꺼냅니다 — 수거요청의 치과를 직접 읽습니다 (2026-12-09)
+        'requester:organizations!pickup_requests_clinic_org_id_fkey(name), ' +
         'order:orders(due_date, status, deleted_at, ' +
         'clinic:organizations!orders_clinic_org_id_fkey(name))',
     )
@@ -450,6 +454,8 @@ async function listOpenPickups(
     status: string;
     memo: string | null;
     order_id: string | null;
+    clinic_org_id: string;
+    requester: { name: string } | null;
     order: {
       due_date: string;
       status: OrderStatus;
@@ -475,7 +481,8 @@ async function listOpenPickups(
     .slice(0, PICKUP_SHOWN)
     .map((row) => ({
       id: row.id,
-      clinicName: row.order?.clinic?.name ?? '',
+      clinicName: row.order?.clinic?.name ?? row.requester?.name ?? '',
+      clinicOrgId: row.clinic_org_id,
       dueDate: row.order?.due_date ?? '',
       memo: row.memo ?? '',
       orderId: row.order_id,

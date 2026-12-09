@@ -39,6 +39,8 @@ import { STATUS_LABEL, type OrderStatus, type Sector } from '@/server/domain/ord
 import { ISSUE_META, type IssueType } from '@/server/domain/order-list';
 import MoneyTrend from '@/components/home/MoneyTrend';
 import { PICKUP_KIND_LABEL, PICKUP_STATUS_LABEL } from '@/lib/format/pickup';
+import { canCancelPickup } from '@/server/domain/pickup';
+import PickupRequestButton, { PickupCancelButton } from '@/components/pickup/PickupRequestButton';
 import { WORK_LABEL, WORK_SECTORS, homeLeftLayout } from '@/server/domain/worklist';
 import DeliveryCard from '@/components/home/DeliveryCard';
 import RetentionNudge from '@/components/home/RetentionNudge';
@@ -408,7 +410,16 @@ export default function HomeScreen({
         </Card>
 
         <Card className="flex-1">
-          <h2 className="text-[14px] font-bold tracking-tight text-[#1A2130]">수거요청</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[14px] font-bold tracking-tight text-[#1A2130]">수거요청</h2>
+            {/* ★ 치과는 여기서 수거를 요청하고, 센터는 모아 보는 화면으로 갑니다 (2026-12-09) */}
+            {sector === 'clinic' && <PickupRequestButton />}
+            {sector === 'design_center' && canSeeMoney && (
+              <Link href="/design/pickups" className="text-[12.5px] font-semibold text-[#1279E8] hover:underline">
+                업체 부르기 ›
+              </Link>
+            )}
+          </div>
 
           <div className="mt-3.5 grid shrink-0 grid-cols-[1fr_0.72fr_0.72fr] gap-2 border-b border-[#E8EBF0] pb-2.5 text-[13px] text-[#98A2B3]">
             <span>치과명</span>
@@ -431,6 +442,15 @@ export default function HomeScreen({
                   <PickupRow
                     row={row}
                     href={row.orderId ? `${path.orders}/${row.orderId}` : null}
+                    cancellable={
+                      sector === 'clinic' &&
+                      canCancelPickup({
+                        viewerOrgId: row.clinicOrgId,
+                        clinicOrgId: row.clinicOrgId,
+                        orderId: row.orderId,
+                        pickupStatus: row.status,
+                      })
+                    }
                   />
                 </li>
               ))}
@@ -450,9 +470,18 @@ export default function HomeScreen({
  *   '배송 전까지 남긴다' 로 바꾼 순간, 이미 가져간 건도 카드에 남습니다.
  *   상태를 안 적으면 목록이 "아직 안 가져갔다" 는 거짓말을 합니다.
  */
-function PickupRow({ row, href }: { row: HomePickup; href: string | null }) {
+function PickupRow({
+  row,
+  href,
+  cancellable = false,
+}: {
+  row: HomePickup;
+  href: string | null;
+  cancellable?: boolean;
+}) {
+  // ★ 주문 없이 낸 수거는 무엇을 가져가는지 모릅니다 — 종류를 지어내지 않습니다
   const title =
-    `${PICKUP_KIND_LABEL[row.kind] ?? row.kind} 수거` +
+    (row.orderId ? `${PICKUP_KIND_LABEL[row.kind] ?? row.kind} 수거` : '수거 요청') +
     (row.memo ? ` · ${row.memo}` : '');
 
   const body = (
@@ -466,6 +495,7 @@ function PickupRow({ row, href }: { row: HomePickup; href: string | null }) {
         }
       >
         {PICKUP_STATUS_LABEL[row.status] ?? row.status}
+        {cancellable && <PickupCancelButton pickupId={row.id} />}
       </span>
     </>
   );

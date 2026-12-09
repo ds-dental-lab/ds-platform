@@ -57,6 +57,7 @@ const BUSY: HomeSummary = {
   pickups: [
     {
       id: 'p1',
+      clinicOrgId: 'c1',
       clinicName: '연세치과',
       dueDate: '08-14',
       memo: '상악 모델',
@@ -67,6 +68,7 @@ const BUSY: HomeSummary = {
     },
     {
       id: 'p2',
+      clinicOrgId: 'c2',
       clinicName: '미소치과',
       dueDate: '08-15',
       memo: '',

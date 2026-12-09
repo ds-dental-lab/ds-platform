@@ -16,7 +16,13 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { getSession } from '@/server/policies/session';
 import { changeOrderStatus } from '@/server/services/order-status';
-import { canCompletePickup, PENDING_PICKUP } from '@/server/domain/pickup';
+import {
+  canCancelPickup,
+  canCompletePickup,
+  cleanPickupMemo,
+  PENDING_PICKUP,
+} from '@/server/domain/pickup';
+import { publishPickupRequested } from '@/server/events/pickup';
 
 export type PickupResult =
   | { ok: true; movedToProduction: boolean }
@@ -122,3 +128,124 @@ export async function completePickup(pickupId: string): Promise<PickupResult> {
 
   return { ok: true, movedToProduction: true };
 }
+
+// ---------- 수거 요청 — 치과가 누르고, 센터가 업체를 부른다 (2026-12-09) ----------
+
+export type PickupActionResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * 치과가 수거를 요청합니다 (주문 없이).
+ *
+ * ★ **이미 수거대기인 요청이 있으면 새로 안 만듭니다.** 같은 상자를 두고 두 번 누르면
+ *   센터가 업체를 두 번 부릅니다. 메모만 고쳐 달라는 뜻이면 취소하고 다시 냅니다.
+ * ★ 받는 곳은 DB 가 센터로 채웁니다 (pickup_default_lab). 종 알림도 DB 가 올립니다.
+ *   여기서는 폰 푸시만 보냅니다.
+ */
+export async function requestPickup(rawMemo: string): Promise<PickupActionResult> {
+  const session = await getSession();
+  if (!session?.orgId || session.orgType !== 'clinic') {
+    return { ok: false, error: '치과 계정에서만 수거를 요청할 수 있습니다' };
+  }
+
+  const supabase = await createClient();
+  const memo = cleanPickupMemo(rawMemo);
+
+  const { data: waiting } = await supabase
+    .from('pickup_requests')
+    .select('id')
+    .eq('clinic_org_id', session.orgId)
+    .is('order_id', null)
+    .eq('status', 'open')
+    .limit(1);
+
+  if (waiting && waiting.length > 0) {
+    return { ok: false, error: '이미 수거를 요청해 두었습니다. 접수되면 상태가 바뀝니다' };
+  }
+
+  const { error } = await supabase.from('pickup_requests').insert({
+    clinic_org_id: session.orgId,
+    lab_org_id: null,
+    order_id: null,
+    status: 'open',
+    memo: memo || null,
+    requested_by_user_id: session.user.id,
+  });
+
+  if (error) return { ok: false, error: `수거를 요청하지 못했습니다: ${error.message}` };
+
+  await publishPickupRequested(session.orgId, memo);
+  return { ok: true };
+}
+
+/** 센터가 업체에 신청했다고 찍거나(booked=true) 되돌립니다 */
+export async function setPickupBooked(pickupId: string, booked: boolean): Promise<PickupActionResult> {
+  const session = await getSession();
+  if (!session?.orgId || session.orgType !== 'design_center') {
+    return { ok: false, error: '디자인센터에서만 할 수 있습니다' };
+  }
+
+  const supabase = await createClient();
+  const from = booked ? 'open' : 'assigned';
+  const to = booked ? 'assigned' : 'open';
+
+  // ★ 지금 상태를 조건에 넣습니다 — 그 사이 누가 먼저 눌렀으면 0줄입니다
+  const { data, error } = await supabase
+    .from('pickup_requests')
+    .update({ status: to })
+    .eq('id', pickupId)
+    .eq('status', from)
+    .select('id');
+
+  if (error) return { ok: false, error: `바꾸지 못했습니다: ${error.message}` };
+  if (!data || data.length === 0) {
+    return { ok: false, error: '이미 바뀐 수거요청입니다. 새로고침해 주세요' };
+  }
+  return { ok: true };
+}
+
+/** 치과가 자기가 낸 수거 요청을 거둡니다 — 주문 없는 것, 수거대기일 때만 */
+export async function cancelPickupRequest(pickupId: string): Promise<PickupActionResult> {
+  const session = await getSession();
+  if (!session?.orgId) return { ok: false, error: '로그인이 필요합니다' };
+
+  const supabase = await createClient();
+
+  const { data: pickup } = await supabase
+    .from('pickup_requests')
+    .select('id, clinic_org_id, order_id, status')
+    .eq('id', pickupId)
+    .maybeSingle();
+
+  if (!pickup) return { ok: false, error: '수거요청을 찾을 수 없습니다' };
+
+  if (
+    !canCancelPickup({
+      viewerOrgId: session.orgId,
+      clinicOrgId: pickup.clinic_org_id as string,
+      orderId: pickup.order_id as string | null,
+      pickupStatus: pickup.status as string,
+    })
+  ) {
+    return {
+      ok: false,
+      error:
+        pickup.status === 'open'
+          ? '이 수거요청은 여기서 취소할 수 없습니다'
+          : '이미 접수된 수거입니다. 취소하려면 대화로 알려 주세요',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('pickup_requests')
+    .update({ status: 'cancelled' })
+    .eq('id', pickupId)
+    .eq('status', 'open')
+    .select('id');
+
+  if (error) return { ok: false, error: `취소하지 못했습니다: ${error.message}` };
+  if (!data || data.length === 0) {
+    return { ok: false, error: '이미 접수된 수거입니다. 새로고침해 주세요' };
+  }
+  return { ok: true };
+}
+

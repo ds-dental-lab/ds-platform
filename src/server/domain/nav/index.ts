@@ -94,6 +94,12 @@ export const NAV: Record<Sector, NavItem[]> = {
     */
     { label: '주문목록', href: '/design/orders?status=received', icon: 'list' },
     { label: '배송조회', href: '/design/deliveries', icon: 'delivery' },
+    /*
+      업체를 불러야 할 수거 (2026-12-09) — 치과가 요청하면 여기에 섭니다.
+      ★ 관리자만 — 배송 업체를 부르는 것은 운영자의 일입니다 (사용자 "나한테 신호를 주는 화면").
+        디자이너 메뉴는 사용자가 준 목록 그대로 둡니다.
+    */
+    { label: '수거', href: '/design/pickups', icon: 'delivery', staffHidden: true },
     /* 신터링 뒤 크라운을 가리는 종이 (2026-09-28) — 디자인 미리보기 하루치 */
     { label: '크라운 찾기', href: '/design/previews', icon: 'product' },
     { label: '정산관리', href: '/design/billing', icon: 'billing', staffHidden: true },

@@ -156,3 +156,14 @@ describe('치식·항목 줄', () => {
     expect(line).toBe('#1 · ZZ/QQ (폰틱)');
   });
 });
+
+describe('홈 카드 — 수거 (2026-12-09)', () => {
+  it('수를 넘기면 승인 다음에 서고, 디자이너에게는 없다', () => {
+    const manager = centerCards({ contacts: 0, signups: 0, chats: 0, pickups: 2 }, true);
+    expect(manager.map((c) => c.key)).toEqual(['contacts', 'signups', 'pickups', 'chats', 'orders']);
+    expect(manager[2].count).toBe(2);
+
+    const staff = centerCards({ contacts: 0, signups: 0, chats: 0, pickups: 0 }, false);
+    expect(staff.map((c) => c.key)).toEqual(['chats', 'orders']);
+  });
+});

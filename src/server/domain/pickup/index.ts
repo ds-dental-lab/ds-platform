@@ -95,3 +95,99 @@ export function canCompletePickup(args: {
 
   return args.viewerOrgId === args.labOrgId;
 }
+
+// ---------- 수거 요청 — 치과가 누르고, 센터가 업체를 부른다 (2026-12-09) ----------
+//
+// ★★ **왜** — 수거는 치과기공물 전문 배송 업체가 다닙니다. 치과는 그 업체에 직접 신청하지
+//   못하고 센터를 거칩니다 (사용자: "치과는 바로 못하고 날 거쳐가야 하니 나한테 신호를 주는 화면").
+//   그래서 단계가 셋입니다.
+//
+//     open      수거대기     치과가 요청했고(또는 주문에 딸려 섰고) 센터가 아직 업체를 안 불렀다
+//     assigned  업체 신청함  센터가 업체 앱에 신청했다 — **물건은 아직 치과에 있다**
+//     done      수거완료     받은 쪽이 물건을 받아 봤다
+//
+// ★ 나중에 업체와 연동하면 open → assigned 가 자동이 됩니다. 단계 이름은 그대로 둡니다.
+// ★ 문은 DB 에도 있습니다 (20261209120000_pickup_request_signal.sql 의 pickup_guard).
+//   여기는 화면이 단추를 보일지와, 서비스가 먼저 거절할 말을 정합니다.
+
+/** 치과가 적는 메모의 상한 — 업체에 불러 줄 한두 줄이면 됩니다 */
+export const PICKUP_MEMO_MAX = 200;
+
+/** 눌러서 넣는 글. 치과가 매번 같은 말을 치지 않게 합니다 */
+export const PICKUP_PHRASES: readonly string[] = [
+  '데스크에 보관 중입니다',
+  '오전 중에 부탁드립니다',
+  '점심시간(1시~2시)은 피해 주세요',
+  '급한 건입니다',
+];
+
+export function cleanPickupMemo(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim().slice(0, PICKUP_MEMO_MAX);
+}
+
+/** 센터가 '업체 신청함' 을 누를 수 있는가 — 수거대기일 때만 */
+export function canBookPickup(args: { viewerOrgType: string | null; pickupStatus: string }): boolean {
+  return args.viewerOrgType === 'design_center' && args.pickupStatus === 'open';
+}
+
+/** 센터가 '업체 신청함' 을 되돌릴 수 있는가 — 잘못 눌렀을 때 */
+export function canUnbookPickup(args: { viewerOrgType: string | null; pickupStatus: string }): boolean {
+  return args.viewerOrgType === 'design_center' && args.pickupStatus === 'assigned';
+}
+
+/**
+ * 치과가 취소할 수 있는가.
+ *
+ * ★ **주문 없이 낸 것**만, **수거대기**일 때만.
+ *   주문에 딸린 수거는 그 주문이 임프레션을 기다린다는 뜻이라 지우면 제작이 물건 없이 풀립니다.
+ *   업체를 이미 부른 뒤에는 기사가 오고 있습니다 — 그때는 대화로 알립니다.
+ */
+export function canCancelPickup(args: {
+  viewerOrgId: string | null;
+  clinicOrgId: string;
+  orderId: string | null;
+  pickupStatus: string;
+}): boolean {
+  if (!args.viewerOrgId || args.viewerOrgId !== args.clinicOrgId) return false;
+  return args.orderId === null && args.pickupStatus === 'open';
+}
+
+export interface BoardPickup {
+  status: string;
+  createdAt: string;
+}
+
+/**
+ * 센터 수거 화면의 순서 — **불러야 할 것(수거대기)이 위**, 그 안에서는 먼저 온 것부터.
+ * 업체를 부른 것은 아래에서 기다립니다.
+ */
+export function sortPickupBoard<T extends BoardPickup>(rows: T[]): T[] {
+  const rank = (s: string) => (s === 'open' ? 0 : 1);
+  return [...rows].sort((a, b) => rank(a.status) - rank(b.status) || a.createdAt.localeCompare(b.createdAt));
+}
+
+/** 업체 앱에 붙여 넣을 한 덩어리 — 이름·주소·전화·메모 */
+export function pickupClipboard(row: {
+  clinicName: string;
+  address: string | null;
+  tel: string | null;
+  memo: string | null;
+}): string {
+  return [row.clinicName, row.address, row.tel, row.memo].filter((v) => v && v.trim()).join('\n');
+}
+
+/** 센터 폰에 뜨는 푸시 — 누르면 수거 화면으로 */
+export function pickupPush(input: { clinicName: string; memo: string }): {
+  title: string;
+  body: string;
+  link: string;
+  tag: string;
+} {
+  return {
+    title: '수거 요청이 들어왔습니다',
+    body: input.memo ? `${input.clinicName} · ${input.memo}` : input.clinicName,
+    link: '/m/pickups',
+    tag: 'pickup-requested',
+  };
+}
+

@@ -22,6 +22,8 @@ export interface CenterCounts {
   signups: number;
   /** 안 읽은 대화 — 전원이 봅니다 (디자이너도 치과와 대화합니다) */
   chats: number;
+  /** 아직 업체를 안 부른 수거. 안 넘기면 카드가 없습니다 (옛 호출) */
+  pickups?: number;
   /**
    * FlowTemp — 멈춘 것·도는 것 (사용자 요청 2026-12-08, "센터 핸드폰으로도 FlowTemp 볼 수 있게").
    * ★ 관리자만 셉니다. 못 읽었으면 null — '멈춘 것 없음' 으로 보이면 안 됩니다.
@@ -30,7 +32,7 @@ export interface CenterCounts {
 }
 
 export interface CenterCard {
-  key: 'contacts' | 'signups' | 'flowtemp' | 'chats' | 'orders';
+  key: 'contacts' | 'signups' | 'pickups' | 'flowtemp' | 'chats' | 'orders';
   title: string;
   hint: string;
   href: string;
@@ -62,6 +64,20 @@ export function centerCards(counts: CenterCounts, manager: boolean): CenterCard[
       hint: counts.signups > 0 ? '승인해야 들어올 수 있습니다' : '기다리는 신청이 없습니다',
       href: '/m/signups',
       count: counts.signups,
+    });
+  }
+
+  /*
+    ★ 수거는 관리자만 (2026-12-09) — 업체를 부르는 것은 운영자의 일입니다. 치과가 수거를 요청하면 센터가 배송 업체를 불러야 합니다 —
+      업체 앱이 폰에 있으니 여기서 주소를 복사해 바로 신청합니다. 숫자는 **아직 안 부른 곳**.
+  */
+  if (manager && counts.pickups !== undefined) {
+    cards.push({
+      key: 'pickups',
+      title: '수거',
+      hint: counts.pickups > 0 ? '배송 업체를 불러야 할 곳이 있습니다' : '부를 곳이 없습니다',
+      href: '/m/pickups',
+      count: counts.pickups,
     });
   }
 

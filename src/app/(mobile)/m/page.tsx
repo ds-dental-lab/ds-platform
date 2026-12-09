@@ -17,6 +17,7 @@ import { listShadeCases } from '@/server/repositories/shade-photo';
 import { countUnsortedPhotos } from '@/server/repositories/unsorted-photo';
 import { listArrivingToday } from '@/server/repositories/arrival';
 import { countApprovalQueue } from '@/server/repositories/approval-alert';
+import { countPickupsToBook } from '@/server/repositories/pickup';
 import { unreadChatByOrder } from '@/server/repositories/notification';
 import { sumUnread } from '@/server/domain/chat-room';
 import { flowBoard } from '@/server/repositories/flowtemp-board';
@@ -44,14 +45,16 @@ export default async function MobileHomePage() {
     // ★ 관리자만 셉니다 — 디자이너에게는 카드도 없고 셀 일도 없습니다
     // ★ 대화는 전원 — 둘을 함께 보냅니다
     // ★ FlowTemp 도 관리자만 — 멈춘 것·도는 것을 홈에서 바로 (2026-12-08)
-    const [queue, unread, board] = await Promise.all([
+    const [queue, unread, board, pickups] = await Promise.all([
       manager ? countApprovalQueue() : Promise.resolve({ signups: 0, contacts: 0 }),
       unreadChatByOrder(),
       manager && session.orgId ? flowBoard(session.orgId) : Promise.resolve(null),
+      manager ? countPickupsToBook() : Promise.resolve(undefined),
     ]);
     const counts = {
       ...queue,
       chats: sumUnread(unread),
+      pickups,
       // 디자이너에게는 undefined — 카드가 없습니다. 못 읽었으면 null — '없음' 으로 보이지 않게
       flow: !manager ? undefined : board?.ok ? flowCounts(board.jobs) : null,
     };

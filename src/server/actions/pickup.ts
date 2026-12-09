@@ -7,7 +7,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { completePickup, type PickupResult } from '@/server/services/pickup';
+import {
+  cancelPickupRequest,
+  completePickup,
+  requestPickup,
+  setPickupBooked,
+  type PickupActionResult,
+  type PickupResult,
+} from '@/server/services/pickup';
 
 export async function submitPickupComplete(pickupId: string): Promise<PickupResult> {
   const result = await completePickup(pickupId);
@@ -21,3 +28,41 @@ export async function submitPickupComplete(pickupId: string): Promise<PickupResu
 
   return result;
 }
+
+// ---------- 수거 요청 (2026-12-09) ----------
+
+function refreshPickupScreens() {
+  revalidatePath('/clinic');
+  revalidatePath('/design');
+  revalidatePath('/design/pickups');
+  revalidatePath('/m/pickups');
+  revalidatePath('/m');
+}
+
+/** 치과: 수거 요청 */
+export async function submitPickupRequest(memo: string): Promise<PickupActionResult> {
+  if (typeof memo !== 'string') return { ok: false, error: '메모를 다시 적어 주세요' };
+
+  const result = await requestPickup(memo);
+  if (result.ok) refreshPickupScreens();
+  return result;
+}
+
+/** 치과: 수거 요청 취소 */
+export async function submitPickupCancel(pickupId: string): Promise<PickupActionResult> {
+  if (typeof pickupId !== 'string' || pickupId.length > 64) return { ok: false, error: '잘못된 요청입니다' };
+
+  const result = await cancelPickupRequest(pickupId);
+  if (result.ok) refreshPickupScreens();
+  return result;
+}
+
+/** 센터: 업체 신청함 / 되돌리기 */
+export async function submitPickupBooked(pickupId: string, booked: boolean): Promise<PickupActionResult> {
+  if (typeof pickupId !== 'string' || pickupId.length > 64) return { ok: false, error: '잘못된 요청입니다' };
+
+  const result = await setPickupBooked(pickupId, booked === true);
+  if (result.ok) refreshPickupScreens();
+  return result;
+}
+
