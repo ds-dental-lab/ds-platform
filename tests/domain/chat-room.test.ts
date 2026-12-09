@@ -75,3 +75,39 @@ describe('roomStamp', () => {
     expect(roomStamp(new Date(2026, 7, 30, 12, 0).toISOString(), now)).toBe('8/30');
   });
 });
+
+describe('엔터로 보내기 (2026-12-09 — 같은 글이 두 번 가던 틈)', async () => {
+  const { sendsOnKey } = await import('@/server/domain/chat-room');
+  const { readFileSync } = await import('node:fs');
+  const key = { key: 'Enter', shiftKey: false, composing: false, busy: false };
+
+  it('그냥 엔터는 보냅니다', () => {
+    expect(sendsOnKey(key)).toBe(true);
+  });
+
+  it('★ 보내는 중이면 안 보냅니다 — 엔터를 연달아 쳐도 한 번', () => {
+    expect(sendsOnKey({ ...key, busy: true })).toBe(false);
+  });
+
+  it('★ 한글 조합 중의 엔터는 안 보냅니다 — 마지막 글자가 따로 또 가지 않게', () => {
+    expect(sendsOnKey({ ...key, composing: true })).toBe(false);
+  });
+
+  it('Shift+Enter 는 줄바꿈, 다른 글쇠는 아무 일도 없습니다', () => {
+    expect(sendsOnKey({ ...key, shiftKey: true })).toBe(false);
+    expect(sendsOnKey({ ...key, key: 'a' })).toBe(false);
+  });
+
+  it('대화창이 이 규칙과 보내는 중 잠금을 씁니다', () => {
+    const src = readFileSync('src/components/order/OrderChat.tsx', 'utf8');
+    expect(src).toContain('sendsOnKey(');
+    expect(src).toContain('isComposing');
+    expect(src).toContain('sendingRef.current = true');
+  });
+
+  it('★ 주문을 지우면 그 주문의 안 읽은 알림을 읽음으로 돌립니다', () => {
+    const src = readFileSync('src/server/actions/order-delete.ts', 'utf8');
+    expect(src).toContain(".eq('payload->>orderId', orderId)");
+    expect(src).toContain("from('notifications')");
+  });
+});

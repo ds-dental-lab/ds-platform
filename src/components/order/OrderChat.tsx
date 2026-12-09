@@ -42,6 +42,7 @@ import {
   attachmentKindFor,
   attachmentSize,
 } from '@/server/domain/chat-attachment';
+import { sendsOnKey } from '@/server/domain/chat-room';
 import type { OrderMessage, MessageAttachment } from '@/server/repositories/order-message';
 import type { Sector } from '@/server/domain/order-status';
 
@@ -113,10 +114,22 @@ export default function OrderChat({ orderId, messages, sector }: OrderChatProps)
     return true;
   }
 
+  /*
+    ★ 보내는 중인지는 **ref 로** 봅니다 (2026-12-09).
+      state(saving)는 다음 그리기에야 바뀌어, 엔터를 빠르게 두 번 치면 둘 다 '안 보내는 중' 으로
+      읽습니다. 단추는 disabled 로 막혀 있었지만 엔터 길은 그대로 뚫려 같은 글이 두 번 갔습니다.
+  */
+  const sendingRef = useRef(false);
+
   async function send() {
-    if (!draft.trim()) return;
-    const ok = await run(() => submitOrderMessage(orderId, draft));
-    if (ok) setDraft('');
+    if (!draft.trim() || sendingRef.current || busy) return;
+    sendingRef.current = true;
+    try {
+      const ok = await run(() => submitOrderMessage(orderId, draft));
+      if (ok) setDraft('');
+    } finally {
+      sendingRef.current = false;
+    }
   }
 
   /*
@@ -434,9 +447,11 @@ export default function OrderChat({ orderId, messages, sector }: OrderChatProps)
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            // 줄바꿈은 Shift+Enter. 그냥 Enter 는 보냅니다
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
+            // 줄바꿈은 Shift+Enter. 그냥 Enter 는 보냅니다.
+            // ★ 한글 조합 중의 엔터는 글자를 확정하는 것이라 건드리지 않습니다 (keyCode 229 는 옛 브라우저용)
+            const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+            if (e.key === 'Enter' && !e.shiftKey && !composing) e.preventDefault();
+            if (sendsOnKey({ key: e.key, shiftKey: e.shiftKey, composing, busy: busy || sendingRef.current })) {
               void send();
             }
           }}

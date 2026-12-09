@@ -110,3 +110,17 @@ export const ROOM_MESSAGE_LIMIT = 400;
 export function nowIso(): string {
   return new Date().toISOString();
 }
+
+/**
+ * 이 글쇠로 글을 보내는가. (2026-12-09 — 같은 글이 두 번 가던 틈 둘)
+ *
+ * ★ **보내는 중이면 안 보냅니다.** 단추는 보내는 동안 잠기는데 엔터 길은 안 잠겨 있어서,
+ *   응답이 오기 전에 엔터를 한 번 더 치면 같은 글이 또 들어갔습니다.
+ * ★ **한글을 조합하는 중이면 안 보냅니다.** 조합 중의 엔터는 글자를 확정하는 엔터입니다 —
+ *   그때 보내면 마지막 글자만 따로 한 번 더 가는 일이 생깁니다.
+ * ★ Shift+Enter 는 줄바꿈입니다.
+ */
+export function sendsOnKey(input: { key: string; shiftKey: boolean; composing: boolean; busy: boolean }): boolean {
+  if (input.key !== 'Enter' || input.shiftKey) return false;
+  return !input.composing && !input.busy;
+}
