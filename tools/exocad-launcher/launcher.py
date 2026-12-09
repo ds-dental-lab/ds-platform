@@ -728,6 +728,14 @@ class Job:
             clinic_memo.remember_case(data, folder_name)
         except Exception as e:  # noqa: BLE001 — 메모 때문에 주문 보내기가 멈추면 안 됩니다
             self.log.warning("케이스별 메모를 못 적었습니다: %s", e)
+        # ★ 밀링 분류기가 읽을 표시 (2026-12-09) — 주문 id 와 치아별 쉐이드만. 환자 이름·생년월일은 안 넣습니다.
+        #   exocad 는 쉐이드를 '---' 로만 적어서, 깎을 블록의 색을 여기서 넘겨줍니다 (mill_rules / mill_sort).
+        try:
+            import mill_rules  # noqa: PLC0415
+
+            mill_rules.write_mark(folder, data)
+        except Exception as e:  # noqa: BLE001 — 표시 때문에 주문 보내기가 멈추면 안 됩니다
+            self.log.warning("밀링 분류 표시(denflow.json)를 못 적었습니다: %s", e)
         # ★ 깎은 쪽이 어느 악인지 — 'Preparation / Antagonist' 로만 오는 스캐너용
         jaw = working_jaw([t["number"] for t in data["teeth"]])
         scan_abutment = False

@@ -40,7 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     .select(
       'id, order_no, created_at, patient_label, notes, clinic_org_id, patient:patients(name), ' +
         'clinic:organizations!orders_clinic_org_id_fkey(name), ' +
-        'order_items(id, tooth_number, type_code, material_code, is_pontic), ' +
+        'order_items(id, tooth_number, type_code, material_code, is_pontic, shade_cervical, shade_incisal), ' +
         'order_bridges(id, order_bridge_members(order_item_id)), ' +
         'order_files(id, kind, file_name, file_size, storage_path, upload_status, deleted_at)',
     )
@@ -60,7 +60,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     clinic_org_id: string;
     clinic: { name: string } | null;
     patient: { name: string } | null;
-    order_items: { id: string; tooth_number: number; type_code: string; material_code: string; is_pontic: boolean }[];
+    order_items: {
+      id: string;
+      tooth_number: number;
+      type_code: string;
+      material_code: string;
+      is_pontic: boolean;
+      shade_cervical: string | null;
+      shade_incisal: string | null;
+    }[];
     order_bridges: { id: string; order_bridge_members: { order_item_id: string }[] }[];
     order_files: {
       id: string;
@@ -171,6 +179,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
       // ★ 메모가 없는 치과도 제품은 봅니다 — 그래서 memo 밖에 따로 싣습니다
       clinicName: order.clinic?.name ?? '',
       products,
+      // ★ 깎을 블록의 색 (2026-12-09) — 런처가 케이스 폴더에 적어 두고 밀링 분류기가 읽습니다.
+      //   exocad 는 쉐이드를 모릅니다. 치아 번호와 쉐이드뿐이라 환자 정보는 늘지 않습니다.
+      shades: exocadItems.map((it) => ({
+        tooth: it.tooth_number,
+        cervical: it.shade_cervical,
+        incisal: it.shade_incisal,
+      })),
     },
     { headers: { 'cache-control': 'no-store' } },
   );

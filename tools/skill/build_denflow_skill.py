@@ -57,7 +57,7 @@ GROUPS: dict[str, list[str]] = {
         "ds-flow-shade-photo", "ds-flow-performance",
     ],
     "06-현장-자동화": [
-        "ds-flow-fdm-print", "ds-flow-exocad", "ds-flow-agent-install-windows",
+        "ds-flow-fdm-print", "ds-flow-exocad", "ds-flow-mill-sort", "ds-flow-agent-install-windows",
         "ds-flow-no-service-from-sandbox", "ds-flow-dentbird-terms",
     ],
     "07-운영-배포": [
