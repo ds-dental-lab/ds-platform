@@ -121,7 +121,8 @@ export default function LandingPage({ loggedIn }: { loggedIn: boolean }) {
       <Flow />
       <Products />
       <Platform />
-      <Backing />
+      {/* ★ 지원 기관 띠는 꺼 둡니다 (사용자 2026-12-09 "없애자, 나중에 다시 하자") — SHOW_BACKING 을 true 로 바꾸면 다시 나옵니다 */}
+      {SHOW_BACKING && <Backing />}
       <Faq />
       <Contact />
       <Footer />
@@ -564,6 +565,9 @@ const FAQ: { q: string; a: string }[] = [
  * ★ 로고가 흰 바탕 그림이라 이 구역은 **흰 바탕**입니다.
  * ★ 높이는 로고마다 다릅니다 — 글자 크기가 서로 비슷해 보이게 맞춘 값입니다.
  */
+/** 지원 기관 띠를 보이는가 — 지금은 끔. 코드와 그림(public/site)은 다시 켤 때를 위해 둡니다 */
+const SHOW_BACKING: boolean = false;
+
 const BACKING: { name: string; src: string; width: number; height: number; size: string }[] = [
   { name: '중소벤처기업부', src: '/site/mss.png', width: 715, height: 144, size: 'h-[34px] sm:h-[40px]' },
   { name: '창업진흥원', src: '/site/kised.png', width: 722, height: 144, size: 'h-[38px] sm:h-[44px]' },
