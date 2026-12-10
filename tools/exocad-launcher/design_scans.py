@@ -36,7 +36,9 @@ UPPER = re.compile(r"maxill|upper|상악", re.I)
 LOWER = re.compile(r"mandib|lower|하악", re.I)
 # ★ 잇몸 분리(gingiva)·삭제 전(preop/situ) 스캔도 뺍니다 (2026-10-22) — DS Core 내보내기가
 #   '-upperjaw-gingiva.ply' 를 같이 주면 위턱 후보가 둘이 되어 멈췄습니다.
-SKIP = re.compile(r"occlusion|bite|buccal|교합|gingiva|preop|pre-op|situ", re.I)
+# ★ 'PrePreparationScan' 도 삭제 전 스캔입니다 (2026-12-10, 모델 만들기 첫 실전). 이름에 'preparation' 이
+#   들어 있어 작업치 후보가 둘이 되어 멈췄습니다 — 런처(launcher.SITU)는 10-14 부터 알던 이름입니다.
+SKIP = re.compile(r"occlusion|bite|buccal|교합|gingiva|pre.?preparation|preop|pre-op|situ", re.I)
 
 
 class PickError(Exception):

@@ -25,7 +25,7 @@ import { canPrintCaseLabel } from '@/server/domain/case-label';
 import ExocadSendButton from '@/components/order/ExocadSendButton';
 import ModelMakeButton from '@/components/order/ModelMakeButton';
 import AutoPrintSendButton from '@/components/order/AutoPrintSendButton';
-import { getLastExocadExport } from '@/server/repositories/exocad';
+import { getLastExocadExport, getModelMadeAt } from '@/server/repositories/exocad';
 import OrderDetailScreen from '@/components/order/OrderDetailScreen';
 import AutoPrintPanel from '@/components/order/AutoPrintPanel';
 import { getAutoView } from '@/server/actions/auto-print';
@@ -118,7 +118,7 @@ export default async function DesignOrderDetailPage({ params }: OrderDetailPageP
     ★ 리메이크가 아니면 사유를 묻지도 않습니다 (2026-08-14).
       원주문에는 적을 사유가 없습니다.
   */
-  const [repair, reasons, money, seats, fitCard, exocadLast, auto] = await Promise.all([
+  const [repair, reasons, money, seats, fitCard, exocadLast, modelMadeAt, auto] = await Promise.all([
     getRepairContext(order),
     order.is_remake
       ? getOrderReasons(orderId)
@@ -140,6 +140,7 @@ export default async function DesignOrderDetailPage({ params }: OrderDetailPageP
     getFitCard(order.clinic_org_id),
     // ★ exocad 로 보낸 마지막 기록 (2026-09-09) — 런처가 안 뜬 것을 알아채는 단서
     getLastExocadExport(order.id),
+    getModelMadeAt(order.id),
     // ★ 자동 템포러리 진행 줄 — 따로 기다리던 왕복 하나를 여기에 태움 (2026-10-20)
     getAutoView(order.id),
   ]);
@@ -280,7 +281,7 @@ export default async function DesignOrderDetailPage({ params }: OrderDetailPageP
             ★ 모델 만들기 (2026-12-10). 최종 보철의 교합·컨택·마진을 볼 모델 — 필요할 때만 누릅니다.
               자동 임시치아 주문에는 안 둡니다 (사용자 "임시치아는 필요없고").
           */}
-          {auto ? null : <ModelMakeButton orderId={order.id} />}
+          {auto ? null : <ModelMakeButton orderId={order.id} madeAt={modelMadeAt} />}
         </>
       }
       /*

@@ -242,11 +242,17 @@ def make(name: str, upper: Path, lower: Path, out: Path, say=print, downloads: P
     aside = _move_aside(d)
     mine: list[str] = []
     try:
-        return _make(d, before, case, upper, lower, out, say, downloads, started, mine)
+        placed = _make(d, before, case, upper, lower, out, say, downloads, started, mine)
     except Stop:
+        # ★ 멈추면 **탭을 그대로 둡니다** (2026-12-10 첫 실전). "손으로 찍어 주세요" 라고 해 놓고 탭을
+        #   닫아 버려, 사람이 이어서 할 화면이 없었습니다. 창도 제자리로 돌려놓습니다.
         _keep_shot(d)
+        _move_back(d, aside)
         raise
-    finally:
+    except BaseException:
+        _move_back(d, aside)  # 예상 못 한 오류에도 창은 돌려놓습니다
+        raise
+    else:
         _move_back(d, aside)
         # ★ **내가 연 탭만** 닫습니다 — 누를 때마다 탭이 쌓이지 않게. 원래 있던 탭도, 도는 동안
         #   사람이 그 크롬에서 연 탭도 그대로 둡니다 (사용자 2026-12-10 "내가 사용하는 건 쓰게 해야지")
@@ -258,6 +264,7 @@ def make(name: str, upper: Path, lower: Path, out: Path, say=print, downloads: P
             d.switch_to.window(home)
         except Exception:  # noqa: BLE001
             pass
+        return placed
 
 
 def _make(d, before, case, upper, lower, out, say, downloads, started, mine) -> list[Path]:
@@ -318,10 +325,18 @@ def _make(d, before, case, upper, lower, out, say, downloads, started, mine) -> 
     _click(d, "ToolButtonDIE")
     _wait("다이 화면이 안 떴습니다", 60, lambda: _has(d, "DiePanelApplyButton"))
     # ★ 지대치는 덴트버드가 스스로 찾아 넣습니다. 하나도 없으면 사람이 찍어야 하니 멈춥니다
-    time.sleep(3)
-    dies = d.find_elements("css selector", "[data-testid^='DieTeethListButton-']")
+    #   찾는 데 걸리는 시간을 모릅니다 — 3초만 보고 없다고 하지 않게 20초까지 봅니다
+    dies = []
+    for _ in range(10):
+        dies = d.find_elements("css selector", "[data-testid^='DieTeethListButton-']")
+        if dies:
+            break
+        time.sleep(2)
     if not dies:
-        raise Stop("덴트버드가 지대치를 못 찾았습니다 — 모델용 창에서 손으로 찍어 주세요")
+        raise Stop(
+            "지대치를 스스로 찾지 못했습니다 — 모델용 크롬 창에 화면을 그대로 두었습니다. "
+            "거기서 「치아 추가」로 지대치를 찍고 이어서 만들어 주세요"
+        )
     teeth = [e.get_attribute("data-testid").rsplit("-", 1)[-1] for e in dies]
     _click(d, "DieTypeButton-CutoutDie")
     time.sleep(2)

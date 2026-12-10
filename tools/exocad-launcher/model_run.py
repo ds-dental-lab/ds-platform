@@ -11,7 +11,10 @@ r"""모델 만들기 — 런처의 방 (2026-12-10).
 ★ 케이스 이름은 **주문번호** 입니다 — 모델 옆면과 파일 이름에 찍힙니다. 환자 이름은 안 넣습니다.
 ★ STL 은 그 주문의 exocad 케이스 폴더가 있으면 그 안의 `모델` 폴더에, 없으면 문서의
   `DenFlow 모델\<주문번호>` 에 놓고, 끝나면 그 폴더를 엽니다.
-★ 서버에는 아무것도 안 남깁니다 — 되고 안 되고는 이 창이 말합니다.
+★ **창을 안 띄웁니다** (사용자 2026-12-10 "exocad 변환기처럼 안 보이게"). exocad 보내기와 같은 모양 —
+  시작과 끝에 화면 구석의 알림 띠가 3초씩, 실패했을 때만 사람이 닫는 알림창.
+★ 다 되면 서버에 "만들었다" 한 줄을 남깁니다 — 주문 화면의 「모델」 단추에 ✓ 가 붙습니다.
+  못 남겨도 모델은 이미 놓여 있으니 멈추지 않습니다.
 """
 from __future__ import annotations
 
@@ -55,6 +58,18 @@ def jaws(files: list[Path], teeth: list[int]) -> tuple[Path, Path]:
     return prefer_ply(upper), prefer_ply(lower)
 
 
+def refuse(teeth: list[dict]) -> str | None:
+    """이 주문으로는 모델을 안 만드는 까닭. 만들어도 되면 None
+
+    ★ 임플란트는 뺍니다 (사용자 2026-12-10 "marker 는 스캔바디라서 쓸모가 없어 보인다 · 이번 건 제외하자").
+      스캔에 지대치가 아니라 스캔바디가 서 있어 다이를 못 잡습니다. 커스텀 어버트먼트 디자인 파일을
+      올려 분리형으로 되는지는 나중에 따로 확인하기로 했습니다.
+    """
+    if any((t.get("type") or "") == "implant" for t in teeth):
+        return "임플란트 주문은 아직 모델을 만들지 않습니다 — 스캔에 지대치 대신 스캔바디가 있습니다"
+    return None
+
+
 def case_folder(cad: Path | None, case_name: str) -> Path | None:
     """그 환자의 exocad 케이스 폴더 중 가장 새것 ('날짜_이름', 비켜 간 '_2' 포함). 없으면 None"""
     if not cad or not cad.is_dir() or not case_name:
@@ -87,7 +102,20 @@ def _download(files: list[dict], folder: Path) -> None:
             raise Halt(f"스캔을 받다 끊겼습니다 — {e}") from e
 
 
-def work(order_id: str, token: str, say) -> Path:
+def report_made(base_url: str, order_id: str, token: str) -> bool:
+    """서버에 '만들었다' 를 남깁니다. 못 남기면 False — 부른 쪽은 멈추지 않습니다"""
+    req = urllib.request.Request(
+        f"{base_url}/api/exocad/orders/{order_id}/model?t={token}", data=b"{}",
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status == 200
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return False
+
+
+def work(order_id: str, token: str, say, named=lambda order_no: None) -> Path:
     """끝까지 하고 STL 을 놓은 폴더를 돌려줍니다"""
     from launcher import load_config, safe_case_name  # noqa: PLC0415
     import model_make  # noqa: PLC0415
@@ -106,8 +134,12 @@ def work(order_id: str, token: str, say) -> Path:
     teeth = [int(t["number"]) for t in data.get("teeth", [])]
     if not order_no:
         raise Halt("주문번호가 없습니다")
+    named(order_no)
     if not data.get("files"):
         raise Halt("이 주문에는 스캔 파일이 없습니다")
+    why = refuse(data.get("teeth", []))
+    if why:
+        raise Halt(why)
 
     say("스캔을 받는 중")
     folder = WORK / model_make.safe_name(order_no)
@@ -127,42 +159,47 @@ def work(order_id: str, token: str, say) -> Path:
         raise Halt(str(e)) from e
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    say(f"모델 {len(placed)}개를 놓았습니다")
+    say(f"모델 {len(placed)}개를 놓았습니다 — {out}")
+    if not report_made(cfg["base_url"], order_id, token):
+        say("★ 주문 화면의 ✓ 표시는 못 남겼습니다 (서버에 닿지 못함) — 모델은 놓여 있습니다")
     return out
 
 
 def run_model(order_id: str, token: str) -> int:
-    root = tk.Tk()
-    root.title("덴플로우 — 모델 만들기")
-    root.configure(bg="white")
-    root.geometry("440x170")
-    root.resizable(False, False)
-    root.attributes("-topmost", True)
-    tk.Label(root, text="모델 만들기", bg="white", fg="#1A2130", font=("Malgun Gothic", 13, "bold")).pack(anchor="w", padx=18, pady=(16, 4))
-    line = tk.Label(root, text="시작하는 중", bg="white", fg="#4A5567", font=("Malgun Gothic", 10), wraplength=400, justify="left")
-    line.pack(anchor="w", padx=18)
-    code = {"v": 1}
+    from launcher import LOG_DIR, Window  # noqa: PLC0415
 
-    def say(msg: str) -> None:
-        root.after(0, lambda: line.config(text=msg))
+    win = Window()
+    code = {"v": 1}
+    win.root.after(0, lambda: win._show_toast("덴플로우 — 모델 만드는 중", "1분쯤 걸립니다"))
+
+    def named(order_no: str) -> None:
+        win._case = order_no
+        win.root.after(0, lambda: win._show_toast("덴플로우 — 모델 만드는 중", order_no))
 
     def job() -> None:
         try:
-            out = work(order_id, token, say)
+            out = work(order_id, token, win.log, named)
         except Halt as e:
-            root.after(0, lambda m=str(e): line.config(text=m, fg="#D64545"))
+            win.log(str(e))
+            win.root.after(0, lambda: _fail(win, "모델을 만들지 못했습니다", LOG_DIR))
             return
         except Exception as e:  # noqa: BLE001
-            root.after(0, lambda m=repr(e)[:300]: line.config(text=f"예상 못 한 오류로 멈췄습니다 — {m}", fg="#D64545"))
+            win.log(repr(e)[:400])
+            win.root.after(0, lambda: _fail(win, "예상 못 한 오류로 멈췄습니다", LOG_DIR))
             return
         code["v"] = 0
-        try:
-            os.startfile(out)  # noqa: S606
-        except OSError:
-            pass
-        root.after(0, lambda: line.config(text=f"다 됐습니다 — {out}", fg="#1A7F37"))
-        root.after(6000, root.destroy)
+        win.folder = out
+        win.root.after(0, lambda: win._show_toast("✓ 모델 완료", f"{win._case} · {out.parent.name} / {out.name}", fg="#7EE2A8", ms=5000))
+        win.root.after(5600, win.root.quit)
 
     threading.Thread(target=job, daemon=True).start()
-    root.mainloop()
+    win.root.mainloop()
     return code["v"]
+
+
+def _fail(win, title: str, log_dir: Path) -> None:
+    """실패만 사람이 닫습니다. 까닭이 제목이고, 거쳐 온 단계가 아래에 있습니다"""
+    win._fail_dialog(title, log_dir)
+    for w in win.root.winfo_children():
+        if isinstance(w, tk.Toplevel) and w.title().endswith("exocad 실패"):
+            w.title("덴플로우 — 모델 만들기 실패")

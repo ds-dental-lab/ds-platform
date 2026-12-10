@@ -29,6 +29,21 @@ export async function getLastExocadExport(orderId: string): Promise<ExocadLastRe
 }
 
 /**
+ * 이 주문의 확인용 모델을 만든 시각. 만든 적이 없으면 null (2026-12-10).
+ * ★ 표가 아직 없거나 읽지 못해도 null 입니다 — 표시 하나 때문에 주문 화면이 서면 안 됩니다.
+ */
+export async function getModelMadeAt(orderId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('order_model_marks')
+    .select('made_at')
+    .eq('order_id', orderId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return (data as { made_at: string }).made_at;
+}
+
+/**
  * 설계 PC 가 "열 것 있나요" 하고 물어보면 한 건을 줍니다 (2026-10-14).
  *
  * ★★ **디자인센터 기기만** 입니다. exocad 를 여는 일은 센터의 일이고,

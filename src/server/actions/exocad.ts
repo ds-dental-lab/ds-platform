@@ -66,6 +66,12 @@ export async function issueModelLaunch(orderId: string): Promise<ExocadLaunchRes
   return got.ok ? { ok: true, url: modelLaunchUrl(orderId, got.token) } : got;
 }
 
+/** 모델을 만든 시각 — 단추가 누른 뒤 몇 초마다 묻습니다 */
+export async function getModelMadeAt(orderId: string): Promise<string | null> {
+  const repo = await import('@/server/repositories/exocad');
+  return repo.getModelMadeAt(orderId);
+}
+
 /** 눌렀다는 기록. 런처가 결과를 적을 줄이 됩니다 */
 export async function recordExocadSend(orderId: string): Promise<{ ok: boolean }> {
   const session = await getSession();
