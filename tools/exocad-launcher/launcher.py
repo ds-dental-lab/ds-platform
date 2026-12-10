@@ -915,6 +915,14 @@ def _first_opener(order_id: str) -> bool:
         return True
 
 
+def _release_opener(order_id: str) -> None:
+    """자물쇠 풀기 — 못 풀어도 시한이 지나면 저절로 풀립니다"""
+    try:
+        (LOG_DIR / "opening" / order_id).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def parse_launch(arg: str) -> tuple[str, str, str]:
     """
     (하는 일, 주문 ID, 토큰).
@@ -988,7 +996,14 @@ def _main() -> None:
             return
         from model_run import run_model  # noqa: PLC0415
 
-        raise SystemExit(run_model(order_id, token))
+        # ★ 끝나면(되든 안 되든) 자물쇠를 풉니다 (2026-12-10). 안 풀면 실패한 뒤 다시 눌러도
+        #   "이미 만드는 중" 이라며 창도 없이 물러나, 눌러도 아무 일이 없어 보였습니다.
+        #   자물쇠는 **도는 동안 두 번 누른 것**만 막으면 됩니다.
+        try:
+            code = run_model(order_id, token)
+        finally:
+            _release_opener(f"model-{order_id}")
+        raise SystemExit(code)
 
     # ★★ 같은 주문을 두 번 띄우지 않습니다 (2026-10-20). 브라우저 링크(denflow://)와
     #   exocad 지켜보기가 같은 PC 에서 같이 돌면 0.5초 차이로 둘 다 띄워, exocad 에

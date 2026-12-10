@@ -33,6 +33,19 @@ class Kind(unittest.TestCase):
         self.assertFalse(complete({"upper", "die-25"}))
         self.assertFalse(complete({"upper", "lower"}))
 
+    def test_leftover_closes_only_noted_and_open(self):
+        from model_make import leftover
+        self.assertEqual(leftover(["a", "gone"], ["mine", "a", "b"]), ["a"])   # 사람이 연 탭은 그대로
+        self.assertEqual(leftover([], ["a", "b"]), [])
+
+    def test_leftover_keeps_one_tab_so_the_window_stays(self):
+        from model_make import leftover
+        self.assertEqual(leftover(["a", "b"], ["a", "b"]), ["a"])
+
+    def test_generation_failure_is_trouble(self):
+        from model_make import TROUBLE
+        self.assertIn("모델 생성 실패", TROUBLE)
+
 
 if __name__ == "__main__":
     unittest.main()

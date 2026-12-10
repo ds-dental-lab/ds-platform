@@ -115,7 +115,9 @@ def _click_text(d, word: str, tags: str = "button,li") -> None:
 
 
 #: 덴트버드가 스스로 내는 오류 창의 말 — 보이면 기다리지 않고 바로 멈춥니다
-TROUBLE = ("문제가 발생했습니다", "세션 만료")
+#: ★ "모델 생성 실패" 를 더함 (2026-12-10 실제 주문 — 설계 서비스가 "메시 생성 오류" 창을 띄웠는데
+#:   이 낱말을 몰라 10분을 말없이 기다렸음. 사람에게는 눌러도 아무 일이 없는 것으로 보였음)
+TROUBLE = ("문제가 발생했습니다", "세션 만료", "모델 생성 실패")
 
 
 def _wait(what: str, seconds: int, test, d=None) -> None:
@@ -186,6 +188,41 @@ def _press_export(d) -> None:
 
 #: 멈춘 순간의 화면 — 까닭을 나중에 볼 수 있게 (2026-12-10, 생성이 10분 서 있던 날 볼 것이 없었음)
 STOP_SHOT = dentbird_web.STATE / "모델-멈춘-화면.png"
+#: 멈추면서 남겨 둔 탭들 — 다음에 누를 때 닫습니다
+LEFT_TABS = dentbird_web.STATE / "모델-남긴-탭.json"
+
+
+def leftover(noted: list[str], open_ids: list[str]) -> list[str]:
+    """닫을 탭 — 적어 둔 것 가운데 아직 열려 있는 것. 창이 통째로 닫히지 않게 하나는 남깁니다"""
+    close = [i for i in open_ids if i in set(noted)]
+    return close[:-1] if len(close) == len(open_ids) else close
+
+
+def _note_left(ids: list[str]) -> None:
+    try:
+        old = json.loads(LEFT_TABS.read_text(encoding="utf-8")) if LEFT_TABS.exists() else []
+        LEFT_TABS.write_text(json.dumps(sorted(set(old) | set(ids))), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def _close_left() -> int:
+    """★ 지난번에 멈추며 남긴 탭을 닫습니다 (사용자 2026-12-10 "한 번 처리했던 거는 꺼 줘 — 탭 여러 개
+    켜니까 오류 나는 것 같아"). 멈춘 화면은 사람이 이어서 하라고 남기지만, 다음 주문을 누를 때는 볼 일이
+    끝난 것입니다. **내가 적어 둔 탭만** 닫습니다 — 사람이 연 탭은 그대로 둡니다."""
+    try:
+        noted = json.loads(LEFT_TABS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    n = 0
+    try:
+        for i in leftover(noted, [t["id"] for t in _tabs() if t.get("type") == "page"]):
+            with urllib.request.urlopen(f"http://127.0.0.1:{dentbird_web.PORT}/json/close/{i}", timeout=3):
+                n += 1
+        LEFT_TABS.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return n
 
 
 def _keep_shot(d) -> None:
@@ -232,10 +269,18 @@ def make(name: str, upper: Path, lower: Path, out: Path, say=print, downloads: P
         if not p.is_file():
             raise Stop(f"스캔이 없습니다: {p.name}")
     if not dentbird_web.alive():
-        raise Stop("모델용 덴트버드 창이 꺼져 있습니다 — model_web.py 로 띄우고 로그인해 주세요")
+        # ★ 꺼져 있으면 **스스로 띄웁니다** (2026-12-10 실제 단추 첫날 — PC 를 켠 뒤 모델용 크롬이 안 떠
+        #   있어 멈췄음). 로그인은 그 크롬의 프로필에 남아 있어 대개 그대로 이어집니다. 끊겨 있으면
+        #   아래에서 멈추고, 그 창에 로그인 화면이 남습니다.
+        say("모델용 크롬을 띄우는 중")
+        dentbird_web.open_browser("https://ai.dentbird.com/modeler/new")
+        if not dentbird_web.alive():
+            raise Stop("모델용 크롬을 띄우지 못했습니다 — 다시 눌러 주세요")
+        time.sleep(4)
     downloads = downloads or (Path.home() / "Downloads")
     started = time.time()
 
+    _close_left()
     d = dentbird_web.attach()
     before = {t["id"] for t in _tabs()}
     home = d.current_window_handle
@@ -248,6 +293,7 @@ def make(name: str, upper: Path, lower: Path, out: Path, say=print, downloads: P
         #   닫아 버려, 사람이 이어서 할 화면이 없었습니다. 창도 제자리로 돌려놓습니다.
         _keep_shot(d)
         _move_back(d, aside)
+        _note_left([h for h in mine if h != home])  # 원래 있던 탭은 안 적습니다
         raise
     except BaseException:
         _move_back(d, aside)  # 예상 못 한 오류에도 창은 돌려놓습니다
