@@ -36,23 +36,29 @@ export default function StatsScreen({ stats, reasons, months, month, revenue }: 
   return (
     <div className="space-y-3.5">
       {/* ---------- 머리 ---------- */}
-      <section className="rounded-lg border border-[#E8EBF0] bg-white px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[15px] font-bold tracking-tight text-[#1A2130]">관리 통계</h1>
-          <span className="rounded bg-[#FEF3E2] px-1.5 py-0.5 text-[11px] font-bold text-[#B5761B]">
-            초안
-          </span>
+      {/*
+        ★ 머리를 다시 짰습니다 (사용자 2026-12-10 — "이건 좀 세련되게").
+          전에는 숫자 다섯을 테두리 상자 다섯에 넣어 넷 + 하나로 줄이 꺾였습니다.
+          이제 상자 없이 **한 줄**에 세우고 가는 세로선으로만 나눕니다. 숫자는 키우고,
+          달 고르개는 한 덩어리로 붙였습니다. '초안' 딱지는 뗐습니다.
+      */}
+      <section className="rounded-lg border border-[#E8EBF0] bg-white">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-6 pt-5">
+          <h1 className="text-[19px] font-bold tracking-tight text-[#1A2130]">관리 통계</h1>
+          <p className="text-[13px] text-[#98A2B3]">
+            {stats.from.replaceAll('-', '.')} – {stats.to.slice(5).replace('-', '.')} · 접수일 기준
+          </p>
 
-          <div className="ml-auto flex gap-1.5">
+          <div className="ml-auto flex overflow-hidden rounded-md border border-[#DDE2EA]">
             {months.map((m) => (
               <Link
                 key={m.value}
                 href={`/design/stats?month=${m.value}`}
                 className={
-                  'h-8 rounded-md border px-3 text-[13.5px] font-semibold leading-8 ' +
+                  'h-9 border-l border-[#DDE2EA] px-4 text-[13.5px] font-semibold leading-9 first:border-l-0 ' +
                   (m.value === month
-                    ? 'border-[#1279E8] bg-[#E7EEFA] text-[#1279E8]'
-                    : 'border-[#DDE2EA] text-[#4A5567] hover:bg-[#F4F6F9]')
+                    ? 'bg-[#1A2130] text-white'
+                    : 'bg-white text-[#4A5567] hover:bg-[#F4F6F9]')
                 }
               >
                 {m.label}
@@ -61,11 +67,7 @@ export default function StatsScreen({ stats, reasons, months, month, revenue }: 
           </div>
         </div>
 
-        <p className="mt-1 text-[13px] text-[#98A2B3]">
-          {stats.from} ~ {stats.to} · <b className="font-semibold">접수일</b> 기준입니다
-        </p>
-
-        <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 border-t border-[#EEF1F5] sm:grid-cols-5">
           <Stat label="접수" value={`${stats.orders}건`} />
           {/* ★ 건수 옆에 개수를 붙입니다 (사용자 요청 2026-10-12).
               한 건이 치아 하나일 때도 스물셋일 때도 있어, 건수만으로는
@@ -252,13 +254,19 @@ function RateCell({ part, whole }: { part: number; whole: number }) {
   );
 }
 
+/** 숫자 하나 — 상자 없이, 숫자는 크게 단위는 작게 */
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  const found = /^([\d.,]+)(.*)$/.exec(value);
+  const figure = found ? found[1] : value;
+  const unit = found ? found[2] : '';
+
   return (
-    <div className="rounded-md border border-[#E8EBF0] px-3 py-2.5">
-      <p className="text-[12.5px] text-[#98A2B3]">{label}</p>
-      <p className="mt-0.5 text-[18px] font-extrabold tracking-[-0.03em] tabular-nums text-[#1A2130]">
-        {value}
-        {warn && <span className="ml-1 text-[11px] font-normal text-[#C4CBD6]">건수 적음</span>}
+    <div className="border-l border-[#EEF1F5] px-6 py-4 first:border-l-0">
+      <p className="text-[13px] text-[#7A8597]">{label}</p>
+      <p className="mt-1 whitespace-nowrap text-[26px] font-bold leading-tight tracking-[-0.03em] tabular-nums text-[#1A2130]">
+        {figure}
+        <span className="ml-0.5 text-[14px] font-semibold tracking-normal text-[#7A8597]">{unit}</span>
+        {warn && <span className="ml-2 text-[12px] font-normal tracking-normal text-[#B5761B]">건수 적음</span>}
       </p>
     </div>
   );
