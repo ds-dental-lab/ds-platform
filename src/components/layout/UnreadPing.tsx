@@ -23,7 +23,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 import { titleWithUnread, shouldPing } from '@/server/domain/ping';
 
 /*
@@ -71,7 +72,10 @@ export interface UnreadPingProps {
 
 export default function UnreadPing({ unreadCount }: UnreadPingProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const before = useRef<number | null>(null);
+  // 숨어 있는 동안 숫자가 바뀌었나 — 돌아오면 종 안의 목록을 다시 받습니다
+  const stale = useRef(false);
 
   /*
     ★ 화면을 옮기면 Next 가 제목을 다시 씁니다.
@@ -88,6 +92,66 @@ export default function UnreadPing({ unreadCount }: UnreadPingProps) {
     }
     before.current = unreadCount;
   }, [unreadCount]);
+
+  /*
+    ★★ **안 보고 있어도 울립니다** (사용자 2026-12-10 — "실시간으로 울리는 게 아니라 화면을 누르고
+      있어야 하네").
+      전에는 종의 숫자가 화면 새로 고침(AutoRefresh)에만 얹혀 왔습니다. 그것은 ① 보고 있는
+      탭에서만 돌고 ② HOME·주문 화면에만 있습니다. 그래서 exocad 를 쓰느라 탭을 내려 두면
+      돌아와 눌러 보기 전까지 소리가 안 났습니다 — 종은 바로 그때 울려야 하는 것입니다.
+    ★ 숫자 하나만 **DB 에 직접** 묻습니다. 화면을 다시 그리는 것이 아니라서 숨은 탭에서 돌려도
+      가볍고, 버셀을 거치지 않습니다. 무엇이 보이는지는 RLS 가 정합니다(종과 같은 조회).
+    ★ 숨은 탭의 타이머는 브라우저가 늦춥니다(오래 숨으면 1분에 한 번). 그래서 "바로" 는 아니고
+      **길어야 1분쯤**입니다. 화면을 다시 그리는 일은 돌아왔을 때 한 번만 합니다.
+    ★ 소리는 여전히 "늘어났을 때만". 위의 길과 같은 before 를 써서 두 번 울리지 않습니다.
+  */
+  useEffect(() => {
+    const supabase = createClient();
+    let alive = true;
+    let busy = false;
+
+    async function ask() {
+      if (busy) return;
+      busy = true;
+      try {
+        const { count, error } = await supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .is('read_at', null);
+        if (!alive || error || count === null) return;
+        if (count === before.current) return;
+
+        if (shouldPing(before.current, count) && isPingSoundOn()) void beep();
+        before.current = count;
+        document.title = titleWithUnread(document.title, count);
+
+        if (document.visibilityState === 'visible') router.refresh();
+        else stale.current = true;
+      } catch {
+        /* 다음 차례에 다시 묻습니다 */
+      } finally {
+        busy = false;
+      }
+    }
+
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return;
+      if (stale.current) {
+        stale.current = false;
+        router.refresh();
+      }
+      void ask();
+    }
+
+    const timer = window.setInterval(() => void ask(), WATCH_EVERY_MS);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [router]);
 
   return null;
 }
@@ -108,6 +172,9 @@ export default function UnreadPing({ unreadCount }: UnreadPingProps) {
  *   막혔다고 화면에 무언가 띄우면, 소리가 필요 없는 사람에게
  *   쓸데없는 말을 거는 셈입니다. 제목은 어차피 바뀝니다.
  */
+/** 안 읽은 수를 몇 초마다 물을까 */
+const WATCH_EVERY_MS = 20_000;
+
 export async function beep(): Promise<void> {
   try {
     const Ctor =
