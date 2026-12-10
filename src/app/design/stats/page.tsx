@@ -18,6 +18,8 @@ import { periodRange, isValidYearMonth, prevYearMonth, yearMonthOf } from '@/ser
 import StatsScreen from '@/components/stats/StatsScreen';
 import { getReasonRows } from '@/server/repositories/remake-reason';
 import { tallyReasons } from '@/server/domain/remake-reason';
+import { getSaleRows } from '@/server/repositories/revenue';
+import RevenueBoard from '@/components/stats/RevenueBoard';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,9 +46,13 @@ export default async function DesignStatsPage({
       사라집니다 — 적어 놓고 안 보이면 아무도 다시 안 적습니다.
       그래서 위 접수일 기준과 잣대가 다릅니다. 화면에도 그렇게 적어 뒀습니다.
   */
-  const [stats, reasonRows] = await Promise.all([
+  // 매출은 지난달과 견주므로 두 달치를 한 번에 읽습니다 (배송일 기준)
+  const prevMonth = prevYearMonth(month);
+
+  const [stats, reasonRows, saleRows] = await Promise.all([
     getDesignStats(from, to),
     getReasonRows(from, to),
+    getSaleRows(periodRange(prevMonth, 1).from, to),
   ]);
 
   const reasons = tallyReasons(reasonRows);
@@ -60,8 +66,14 @@ export default async function DesignStatsPage({
   }
 
   return (
-    <div className="mx-auto max-w-[1000px]">
-      <StatsScreen stats={stats} reasons={reasons} months={months} month={month} />
+    <div className="mx-auto max-w-[1120px]">
+      <StatsScreen
+        stats={stats}
+        reasons={reasons}
+        months={months}
+        month={month}
+        revenue={<RevenueBoard month={month} prevMonth={prevMonth} today={todayInKst()} rows={saleRows} />}
+      />
       <div className="pb-10" />
     </div>
   );

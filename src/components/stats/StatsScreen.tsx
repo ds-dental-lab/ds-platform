@@ -28,9 +28,11 @@ export interface StatsScreenProps {
   /** 기간 고르개가 쓰는 값들 */
   months: { value: string; label: string }[];
   month: string;
+  /** 매출 통계 — 머리 바로 아래에 놓입니다 (2026-12-10) */
+  revenue?: React.ReactNode;
 }
 
-export default function StatsScreen({ stats, reasons, months, month }: StatsScreenProps) {
+export default function StatsScreen({ stats, reasons, months, month, revenue }: StatsScreenProps) {
   return (
     <div className="space-y-3.5">
       {/* ---------- 머리 ---------- */}
@@ -78,6 +80,8 @@ export default function StatsScreen({ stats, reasons, months, month }: StatsScre
           />
         </div>
       </section>
+
+      {revenue}
 
       {/* ---------- 리메이크 사유 ---------- */}
       <ReasonSection reasons={reasons} remakes={stats.remakes} />
