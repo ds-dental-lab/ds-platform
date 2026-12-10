@@ -179,6 +179,17 @@ export function autoPrintLaunchUrl(orderId: string, token: string): string {
   return `denflow://print/${orderId}?t=${encodeURIComponent(token)}`;
 }
 
+/**
+ * 모델 만들기 런처가 여는 주소 (2026-12-10).
+ *
+ * ★ 최종 보철의 교합·컨택·마진을 확인할 모델을 [디자인PC] 에서 만듭니다. 누른 PC 의 런처가
+ *   스캔을 받아 모델을 만들고 STL 을 그 PC 에 놓습니다 — 서버에는 아무것도 안 남깁니다.
+ * ★ 같은 프로토콜의 또 다른 방입니다. 토큰도 exocad 것과 같습니다.
+ */
+export function modelLaunchUrl(orderId: string, token: string): string {
+  return `denflow://model/${orderId}?t=${encodeURIComponent(token)}`;
+}
+
 export type ExocadResultStatus = 'done' | 'failed';
 
 export function isExocadResultStatus(v: unknown): v is ExocadResultStatus {

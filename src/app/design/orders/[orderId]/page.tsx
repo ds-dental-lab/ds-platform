@@ -23,6 +23,7 @@ import { canUploadDesignFile, canPrintWorkOrder } from '@/server/domain/order-st
 import WorkOrderButton from '@/components/order/WorkOrderButton';
 import { canPrintCaseLabel } from '@/server/domain/case-label';
 import ExocadSendButton from '@/components/order/ExocadSendButton';
+import ModelMakeButton from '@/components/order/ModelMakeButton';
 import AutoPrintSendButton from '@/components/order/AutoPrintSendButton';
 import { getLastExocadExport } from '@/server/repositories/exocad';
 import OrderDetailScreen from '@/components/order/OrderDetailScreen';
@@ -275,6 +276,11 @@ export default async function DesignOrderDetailPage({ params }: OrderDetailPageP
               관리자·사용자를 안 가립니다. exocad 앞에 앉는 사람이 누릅니다.
           */}
           <ExocadSendButton orderId={order.id} last={exocadLast} />
+          {/*
+            ★ 모델 만들기 (2026-12-10). 최종 보철의 교합·컨택·마진을 볼 모델 — 필요할 때만 누릅니다.
+              자동 임시치아 주문에는 안 둡니다 (사용자 "임시치아는 필요없고").
+          */}
+          {auto ? null : <ModelMakeButton orderId={order.id} />}
         </>
       }
       /*

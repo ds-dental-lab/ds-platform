@@ -27,8 +27,26 @@ import urllib.request
 from pathlib import Path
 
 STATE = Path(os.environ.get("APPDATA", Path.home())) / "DenFlow" / "launcher"
-PROFILE = STATE / "chrome-dentbird"
-PORT = 9333
+
+#: 어느 자리의 크롬인가 (2026-12-10).
+#:   (비어 있음)  임시치아 설계 — 지금까지의 것. 아무것도 안 바뀝니다
+#:   model       최종 보철 확인용 모델 만들기 — **다른 계정, 다른 프로필, 다른 포트**
+#: ★ 둘이 같은 창을 만지면 서로 화면을 바꿔 끊깁니다(밤 실행 때 겪음). 그래서 자리를 통째로 나눕니다.
+#:   model 자리는 [디자인PC] 에서만 띄웁니다 — 임시치아가 도는 [서버PC] 는 건드리지 않습니다 (사용자 결정).
+SEAT = os.environ.get("DENFLOW_DENTBIRD_SEAT", "").strip().lower()
+
+
+def seat_paths(seat: str) -> tuple[str, int]:
+    """자리 이름 → (프로필 폴더 이름, 디버그 포트). 모르는 이름은 임시치아 자리로 보지 않고 멈춥니다"""
+    if seat == "":
+        return "chrome-dentbird", 9333
+    if seat == "model":
+        return "chrome-dentbird-model", 9334
+    raise SystemExit(f"모르는 자리입니다: {seat!r} (비워 두거나 model)")
+
+
+_PROFILE_NAME, PORT = seat_paths(SEAT)
+PROFILE = STATE / _PROFILE_NAME
 HOME_URL = "https://dentbird.com"
 
 CHROME_CANDIDATES = [
@@ -509,7 +527,7 @@ def shot() -> None:
     if not alive():
         raise SystemExit("떠 있는 창이 없습니다")
     d = attach()
-    out = STATE / "dentbird-화면.png"
+    out = STATE / ("dentbird-모델-화면.png" if SEAT == "model" else "dentbird-화면.png")
     d.save_screenshot(str(out))
     print(f"떴습니다: {out}")
 

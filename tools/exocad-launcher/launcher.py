@@ -924,9 +924,10 @@ def parse_launch(arg: str) -> tuple[str, str, str]:
       같은 프로토콜의 **다른 방**으로 들어갑니다:
         denflow://exocad/<주문ID>?t=…   exocad 로 보내기
         denflow://print/<주문ID>?t=…    자동 출력 보내기
+        denflow://model/<주문ID>?t=…    모델 만들기 (2026-12-10)
     """
     u = urlparse(arg)
-    if u.scheme != "denflow" or u.netloc not in ("exocad", "print"):
+    if u.scheme != "denflow" or u.netloc not in ("exocad", "print", "model"):
         raise SystemExit(f"모르는 주소: {arg}")
     order_id = u.path.strip("/")
     token = parse_qs(u.query).get("t", [""])[0]
@@ -979,6 +980,15 @@ def _main() -> None:
         from auto_print_run import run_auto_print  # noqa: PLC0415
 
         raise SystemExit(run_auto_print(order_id, token))
+
+    # ★ 모델 만들기도 다른 일입니다 (2026-12-10). 두 번 눌러도 하나만 돕니다 — 모델용 창이 하나뿐입니다
+    if kind == "model":
+        if not _first_opener(f"model-{order_id}"):
+            _step(f"같은 주문의 모델을 이미 만드는 중 — 물러남 {order_id[:8]}")
+            return
+        from model_run import run_model  # noqa: PLC0415
+
+        raise SystemExit(run_model(order_id, token))
 
     # ★★ 같은 주문을 두 번 띄우지 않습니다 (2026-10-20). 브라우저 링크(denflow://)와
     #   exocad 지켜보기가 같은 PC 에서 같이 돌면 0.5초 차이로 둘 다 띄워, exocad 에

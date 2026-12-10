@@ -17,7 +17,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { getSession } from '@/server/policies/session';
-import { exocadLaunchUrl } from '@/server/domain/exocad';
+import { exocadLaunchUrl, modelLaunchUrl } from '@/server/domain/exocad';
 import { issueExocadToken } from '@/server/exocad/token';
 
 export type ExocadLaunchResult = { ok: true; url: string } | { ok: false; error: string };
@@ -32,6 +32,12 @@ export type ExocadLaunchResult = { ok: true; url: string } | { ok: false; error:
 
 /** 주소만 만듭니다 — 기록은 안 남깁니다. 화면이 뜰 때 미리 부릅니다 */
 export async function issueExocadLaunch(orderId: string): Promise<ExocadLaunchResult> {
+  const got = await launchToken(orderId);
+  return got.ok ? { ok: true, url: exocadLaunchUrl(orderId, got.token) } : got;
+}
+
+/** 센터 사람이고 볼 수 있는 주문이면 10분짜리 토큰을 줍니다 — 런처의 방(exocad·model)이 같이 씁니다 */
+async function launchToken(orderId: string): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
   const session = await getSession();
   if (!session?.orgId || session.orgType !== 'design_center') {
     return { ok: false, error: '디자인센터만 보낼 수 있습니다' };
@@ -48,7 +54,16 @@ export async function issueExocadLaunch(orderId: string): Promise<ExocadLaunchRe
 
   const token = issueExocadToken(orderId);
   if (!token) return { ok: false, error: '서버에 열쇠가 없어 토큰을 못 만듭니다' };
-  return { ok: true, url: exocadLaunchUrl(orderId, token) };
+  return { ok: true, token };
+}
+
+/**
+ * 모델 만들기 런처의 주소 (2026-12-10). 문지기는 exocad 보내기와 같습니다 — 센터 사람, 볼 수 있는 주문.
+ * ★ 기록은 안 남깁니다. 결과(STL)는 누른 PC 에만 놓이고, 런처 창이 되고 안 되고를 말합니다.
+ */
+export async function issueModelLaunch(orderId: string): Promise<ExocadLaunchResult> {
+  const got = await launchToken(orderId);
+  return got.ok ? { ok: true, url: modelLaunchUrl(orderId, got.token) } : got;
 }
 
 /** 눌렀다는 기록. 런처가 결과를 적을 줄이 됩니다 */
