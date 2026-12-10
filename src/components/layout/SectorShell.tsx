@@ -278,7 +278,7 @@ export default function SectorShell({
                   접힌 사이드바는 56px 이고 그 안에 메뉴 버튼(30px)만 겨우
                   들어갑니다. 마크를 남기면 버튼을 밀어냅니다.
               */}
-              <DenFlowLogo markHeight={19} fontSize={17} gap={6} className="ml-0.5 mr-1.5" />
+              <DenFlowLogo brochure fontSize={19} className="ml-1 mr-2" />
             </>
           )}
         </div>

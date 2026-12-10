@@ -129,7 +129,7 @@ export default function ShadeHome({
 
       {/* ★ relative — 종을 누르면 알림 카드가 이 줄 아래로 펼쳐집니다 */}
       <div className="relative flex items-center justify-between">
-        <DenFlowLogo markHeight={20} fontSize={19} />
+        <DenFlowLogo brochure fontSize={21} />
         <div className="flex items-center gap-2.5">
           <PushBell vapidKey={pushKey} description="센터의 답과 오늘 도착 안내가 이 폰으로 옵니다" />
           {/*

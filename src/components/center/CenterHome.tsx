@@ -34,7 +34,7 @@ export default function CenterHome({
     <main className="mx-auto min-h-screen max-w-[480px] px-5 pb-10 pt-6">
       {/* ★ relative — 종을 누르면 알림 카드가 이 줄 아래로 펼쳐집니다 */}
       <div className="relative flex items-center justify-between">
-        <DenFlowLogo markHeight={20} fontSize={19} />
+        <DenFlowLogo brochure fontSize={21} />
         <div className="flex items-center gap-2.5">
           <PushBell vapidKey={pushKey} description="치과의 대화와 가입·문의 신청이 이 폰으로 옵니다" />
           <LogoutButton className="whitespace-nowrap text-[12px] text-[#9FB0C0] underline underline-offset-4" />
