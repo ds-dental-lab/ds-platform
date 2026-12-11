@@ -40,6 +40,8 @@ import mill_rules as rules
 SETTINGS_FILE = Path(os.environ.get("APPDATA", Path.home())) / "DenFlow" / "mill_sort.json"
 DONE_DIR = "완료"
 MANUAL_DIR = "수동 확인"
+#: 어버트먼트 — 지금은 외주로 보냅니다. 블록 폴더에 넣지 않고 여기 모읍니다
+ABUTMENT_DIR = "어버트먼트 외주"
 LOG_NAME = "분류기록.csv"
 LOG_HEAD = ["시각", "파일", "치아", "Height", "계산T", "경계", "쉐이드", "기울임표시", "보낸곳", "사유"]
 
@@ -75,6 +77,32 @@ TEMPLATE = {
 
 class SettingsError(RuntimeError):
     pass
+
+
+def write_settings(path: Path, outbox: Path, cam: Path, cad_data: Path | None = None) -> str:
+    """
+    폴더 칸 셋을 채웁니다 — 숫자(수축배율 등)는 적혀 있던 값을 그대로 둡니다.
+
+    ★ 손으로 JSON 을 고치다 따옴표·역슬래시에서 틀리지 않게 (2026-12-10).
+    ★ CAM 폴더는 **없어도 적습니다**(CAM PC 가 꺼져 있을 수 있음). 보내기 폴더는 있어야 합니다.
+    """
+    if not outbox.is_dir():
+        raise SettingsError(f"보내기 폴더가 없습니다: {outbox}")
+    if cad_data is None:
+        from launcher import load_config  # noqa: PLC0415
+
+        cad_data = Path(load_config()["exocad_dir"]) / "CAD-Data"
+    if not cad_data.is_dir():
+        raise SettingsError(f"CAD-Data 폴더가 없습니다: {cad_data}")
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        got = {}
+    got = {**TEMPLATE, **(got if isinstance(got, dict) else {})}
+    got.update({"보내기폴더": str(outbox), "CAM공유폴더": str(cam), "CAD-Data": str(cad_data)})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")
+    return f"설정을 적었습니다: {path}\n  보내기 폴더  {outbox}\n  CAM 폴더     {cam}\n  CAD-Data     {cad_data}"
 
 
 def load_settings(path: Path = SETTINGS_FILE) -> Settings:
@@ -176,6 +204,35 @@ def _to_manual(stl: Path, s: Settings, why: str, v: rules.Verdict | None, say) -
     return "manual"
 
 
+def is_abutment(entry: rules.Entry) -> bool:
+    """어버트먼트 디자인인가 — constructionInfo 의 PartType 이 먼저, 없으면 파일 이름"""
+    part = (entry.part or "").lower()
+    if part:
+        return part == "abutment"
+    return "abutment" in entry.filename.lower()
+
+
+def _to_abutment(stl: Path, s: Settings, case_dir: Path, say) -> str:
+    """
+    어버트먼트는 **밀링기로 안 보냅니다** (사용자 2026-12-11 — "어버트먼트는 나중에 어벗 밀링기에 보낼 건데
+    지금은 외주 보낼 거야"). 보내기 폴더 안의 「어버트먼트 외주」에 constructionInfo 와 함께 모읍니다.
+
+    ★ CAM PC 가 아니라 **디자인 PC 쪽**에 둡니다 — 밖으로 보내는 일은 여기서 합니다.
+    ★ 어벗 밀링기를 들이면 이 함수의 보낼 곳만 바꾸면 됩니다. 왁스업(waxup_slm)은 크라운처럼 블록으로 갑니다.
+    """
+    folder = s.outbox / ABUTMENT_DIR
+    folder.mkdir(exist_ok=True)
+    target = rules.free_name(folder, stl.name)
+    for info in info_files(case_dir, stl.name):
+        there = folder / info.name
+        if not (there.exists() and there.stat().st_size == info.stat().st_size):
+            shutil.copy2(str(info), str(there))
+    shutil.move(str(stl), str(target))
+    _log(s.outbox, _row(stl.name, None, ABUTMENT_DIR, "어버트먼트 — 외주"))
+    say(f"어버트먼트(외주): {stl.name} → {ABUTMENT_DIR}/{target.name}")
+    return "abutment"
+
+
 def handle(stl: Path, s: Settings, say=print, dry: bool = False) -> str:
     """
     STL 하나. 돌려주는 값 — 'sent' · 'manual' · 'retry'(CAM PC 에 못 씀, 그대로 둠)
@@ -188,6 +245,12 @@ def handle(stl: Path, s: Settings, say=print, dry: bool = False) -> str:
         return _to_manual(stl, s, "원본 케이스 없음", None, say)
 
     case_dir, entry = found
+    if is_abutment(entry):
+        if dry:
+            say(f"[미리보기] {stl.name} → {ABUTMENT_DIR} (밀링기로 안 보냄)")
+            return "abutment"
+        return _to_abutment(stl, s, case_dir, say)
+
     v = rules.judge(
         stl.name, entry, rules.read_mark(case_dir), _points(stl),
         scale=s.scale, margin=s.margin, near=s.near, tilt_max=s.tilt_max, tilt_over=s.tilt_over,
@@ -198,20 +261,32 @@ def handle(stl: Path, s: Settings, say=print, dry: bool = False) -> str:
             return "manual"
         return _to_manual(stl, s, v.problem, v, say)
 
-    # ★ 경계에 붙은 것은 이름에도 표시합니다 — 기록에만 적으면 깎는 사람이 못 봅니다
-    name = rules.tagged_name(v.name, "(경계)") if v.near else v.name
+    # ★★ STL 은 **이름을 안 바꿉니다** (2026-12-10). constructionInfo 를 함께 보내게 되면서 —
+    #   그 안에 STL 파일 이름이 적혀 있어, 이름을 바꾸면 CAM 이 짝을 못 찾습니다.
+    #   경계·기울임 표시는 **옆 메모 파일의 이름**에 붙입니다(목록에서 바로 옆에 보입니다).
+    tagged = rules.tagged_name(v.name, "(경계)") if v.near else v.name
+    infos = info_files(case_dir, stl.name)
     if dry:
-        say(f"[미리보기] {stl.name} → {v.folder}/{name} (Height {v.height:.2f})")
+        with_info = f" + {len(infos)}개 constructionInfo" if infos else " (constructionInfo 없음)"
+        mark = f" [{Path(tagged).stem[len(stl.stem):]}]" if tagged != stl.name else ""
+        say(f"[미리보기] {stl.name} → {v.folder}/{stl.name}{mark}{with_info} (Height {v.height:.2f})")
         return "sent"
 
     try:
         folder = s.cam / v.folder
         folder.mkdir(parents=True, exist_ok=True)
-        target = rules.free_name(folder, name)
+        target = rules.free_name(folder, stl.name)
         shutil.copy2(str(stl), str(target))
         if target.stat().st_size != stl.stat().st_size:
             target.unlink(missing_ok=True)
             raise OSError("복사한 크기가 원본과 다릅니다")
+        # constructionInfo — 마진·삽입 방향이 들어 있습니다. 같은 것이 이미 있으면 다시 안 씁니다
+        # (브릿지·어버트먼트처럼 한 케이스의 STL 여럿이 같은 파일을 가리킵니다)
+        for info in infos:
+            there = folder / info.name
+            if there.exists() and there.stat().st_size == info.stat().st_size:
+                continue
+            shutil.copy2(str(info), str(there))
     except OSError as e:
         say(f"CAM PC 에 쓰지 못했습니다 — 그대로 두고 다시 해 봅니다: {stl.name} ({e})")
         return "retry"
@@ -228,7 +303,7 @@ def handle(stl: Path, s: Settings, say=print, dry: bool = False) -> str:
     if v.tilt.tag:
         memo.append(f"기울임: {v.tilt.degrees:g}도면 높이 {v.tilt.height:.2f}mm → {v.tilt.size}T 가능 (언더컷은 안 봤습니다)")
     try:
-        target.with_suffix(".txt").write_text("\n".join(memo) + "\n", encoding="utf-8")
+        (target.parent / (Path(tagged).stem + ".txt")).write_text("\n".join(memo) + "\n", encoding="utf-8")
     except OSError:
         pass
 
@@ -238,6 +313,18 @@ def handle(stl: Path, s: Settings, say=print, dry: bool = False) -> str:
     _log(s.outbox, _row(stl.name, v, f"{v.folder}/{target.name}", ""))
     say(f"보냈습니다: {stl.name} → {v.folder}/{target.name}")
     return "sent"
+
+
+def info_files(case_dir: Path, stl_name: str) -> list[Path]:
+    """그 케이스에서 이 STL 을 적어 둔 constructionInfo 들"""
+    want = stl_name.strip().lower()
+    try:
+        return [
+            info for info in sorted(case_dir.glob("*.constructionInfo"))
+            if any(e.filename.lower() == want for e in rules.read_entries(info))
+        ]
+    except OSError:
+        return []
 
 
 # ---------------------------------------------------------------- 바퀴
@@ -280,7 +367,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--once", action="store_true", help="한 바퀴만 돌고 끝냅니다")
     ap.add_argument("--dry", action="store_true", help="옮기지 않고 어디로 갈지만 말합니다")
     ap.add_argument("--settings", type=Path, default=SETTINGS_FILE)
+    ap.add_argument(
+        "--init", nargs=2, metavar=("보내기폴더", "CAM폴더"),
+        help="설정 파일의 폴더 칸을 채웁니다. CAD-Data 는 exocad 런처가 아는 자리를 씁니다",
+    )
     args = ap.parse_args(argv)
+
+    if args.init:
+        try:
+            print(write_settings(args.settings, Path(args.init[0]), Path(args.init[1])))
+        except (SettingsError, OSError) as e:
+            print(e)
+            return 2
+        return 0
 
     try:
         s = load_settings(args.settings)

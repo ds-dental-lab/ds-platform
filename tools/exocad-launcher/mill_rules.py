@@ -6,7 +6,7 @@ r"""밀링 파일 분류의 **규칙** (2026-12-09, 인계 메모 docs/handoff/2
 
 ★ 두께는 exocad 가 적어 둔 **Height**(삽입 방향 0도에서의 높이, STL 의 Z 범위와 같음)로 정합니다.
     Height × 배율 + 여유  →  10/12/14/16/18T 중 들어가는 가장 얇은 것
-  배율(1.25)은 소결 수축, 여유(1.0mm)는 위아래 남기는 두께. 둘 다 설정값입니다.
+  배율(1.24)은 소결 수축, 여유(0.6mm)는 위아래 남기는 두께. 둘 다 설정값입니다.
 ★ **재고는 따지지 않습니다.** 어느 블록이 남았는지는 사람이 압니다.
 ★ 기울임은 **표시만** 합니다. 분류는 0도 높이로 하고, 기울이면 한 단계 얇은 블록에 들어가는
   경우 파일 이름 끝에 "(14T가능_14도)" 를 붙여 사람이 고르게 합니다. 언더컷은 계산하지 않습니다.
@@ -25,10 +25,11 @@ from pathlib import Path
 import numpy as np
 
 #: 블록 두께(T, mm) — 얇은 것부터
-SIZES: tuple[int, ...] = (10, 12, 14, 16, 18)
+SIZES: tuple[int, ...] = (10, 12, 14, 16, 18, 20, 22, 25, 30)  # 사용자가 쓰는 디스크 (2026-12-11 사진)
+#: ★ 1.24 · 0.6 은 사용자가 정한 값 (2026-12-11 "1.24배에 0.6으로 하자") — 그전 1.25 · 1.0 은 내가 넣은 임시값
 #: 소결 수축 배율 · 위아래 여유(mm) · 경계 표시 폭(mm) — 설정 파일로 바꿉니다
-SCALE = 1.25
-MARGIN = 1.0
+SCALE = 1.24
+MARGIN = 0.6
 NEAR = 0.3
 #: 기울임 한도(도) — 표시용 · 18T 를 넘는 건을 더 돌려 보는 한도
 TILT_MAX = 20.0
@@ -42,7 +43,7 @@ MARK_FILE = "denflow.json"
 # ---------------------------------------------------------------- 두께
 
 def limit_of(size: int, scale: float = SCALE, margin: float = MARGIN) -> float:
-    """그 블록에 들어가는 가장 큰 Height(mm). 14T → (14 - 1.0) / 1.25 = 10.4"""
+    """그 블록에 들어가는 가장 큰 Height(mm). 14T → (14 - 0.6) / 1.24 = 10.81"""
     return (size - margin) / scale
 
 
@@ -173,6 +174,12 @@ def tilt_hint(points: np.ndarray, flat_size: int | None, scale: float = SCALE, m
     - 들어가는 블록이 있을 때(flat_size): tilt_max 안에서 한 단계 이상 내려가면 tag 를 답니다.
     - 18T 를 넘을 때(flat_size None): tilt_over 까지 돌려 보고, 들어가는 각도가 있으면 note 에 적습니다.
       이때도 폴더는 **수동 확인**입니다 — 그만큼 기울여도 되는지는 사람이 봅니다.
+
+    ★★ **90도 눕혀서 재지 마십시오** (2026-12-11 에 한 번 넣었다가 뺌). 엑소캐드의 STL 은 삽입 방향이 Z 로
+      돌려져 저장됩니다(constructionInfo 의 ExportInformation=RotateToAxisInsertion, Tooth/Axis=(0,0,1)) —
+      Height 는 삽입 방향으로 잰 진짜 높이입니다. 높이 14~20mm 로 넘는 것들은 누운 파일이 아니라
+      **스크류 홀이 뚫린 임플란트 왁스업**(MergedWaxupSLM)이었습니다 — 위에서 보면 구멍이 보입니다.
+      가장 얇은 방향(협설 폭 ≈11mm)으로 눕히면 구멍이 옆을 봅니다. 다른 회사 프로그램의 「Upright NO」도 같은 착시.
     """
     if flat_size is not None:
         h, deg = min_height(points, tilt_max)

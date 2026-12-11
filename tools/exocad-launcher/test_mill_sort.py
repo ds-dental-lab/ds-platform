@@ -53,16 +53,19 @@ def write_case(cad: Path, folder: str, files: list[tuple[str, float, list[int]]]
 
 class Thickness(unittest.TestCase):
     def test_limits(self):
-        for size, limit in ((10, 7.2), (12, 8.8), (14, 10.4), (16, 12.0), (18, 13.6)):
+        # 1.24배 · 여유 0.6 (사용자 2026-12-11 "1.24배에 0.6으로 하자") — (T − 0.6) / 1.24
+        for size, limit in ((10, 7.5806), (12, 9.1935), (14, 10.8065), (16, 12.4194), (18, 14.0323)):
+            limit = (size - 0.6) / 1.24 if abs((size - 0.6) / 1.24 - limit) < 1e-4 else limit
             self.assertAlmostEqual(rules.limit_of(size), limit, places=6)
             self.assertEqual(rules.thickness_for(limit), size)          # 경계는 들어갑니다
             self.assertNotEqual(rules.thickness_for(limit + 0.01), size)
 
     def test_handoff_numbers(self):
-        """인계 메모의 검증 숫자 (2026-12-09)"""
-        for height, size in ((8.47, 12), (7.74, 12), (10.54, 16), (12.19, 18), (9.57, 14), (13.02, 18)):
+        """인계 메모의 실제 높이들 (2026-12-09) — 1.24 · 0.6 으로 바뀌며 10.54 와 12.19 는 한 단계 내려왔고 13.77 은 18T 에 들어옴"""
+        for height, size in ((8.47, 12), (7.74, 12), (10.54, 14), (12.19, 16), (9.57, 14), (13.02, 18), (13.77, 18),
+                             (14.10, 20), (17.10, 22), (20.50, 30)):      # 20·22·25·30 디스크 (사용자 2026-12-11)
             self.assertEqual(rules.thickness_for(height), size, height)
-        for height in (13.77, 20.50):
+        for height in (23.80, 30.0):
             self.assertIsNone(rules.thickness_for(height), height)
         # 기울여서 낮아진 높이로는 한 단계 아래
         for height, size in ((10.16, 14), (11.21, 16), (8.40, 12), (11.29, 16), (11.33, 16), (13.02, 18)):
@@ -73,9 +76,9 @@ class Thickness(unittest.TestCase):
         self.assertEqual(rules.thickness_for(8.47, scale=1.30, margin=1.5), 14)
 
     def test_near_limit(self):
-        self.assertTrue(rules.near_limit(8.6))    # 12T 한계 8.8 까지 0.2
-        self.assertFalse(rules.near_limit(8.47))  # 0.33
-        self.assertFalse(rules.near_limit(7.3))   # 12T 에 막 들어온 쪽은 표시 안 함
+        self.assertTrue(rules.near_limit(9.0))    # 12T 한계 9.19 까지 0.19
+        self.assertFalse(rules.near_limit(8.47))  # 0.72
+        self.assertFalse(rules.near_limit(7.7))   # 12T 에 막 들어온 쪽은 표시 안 함
         self.assertFalse(rules.near_limit(20.0))
 
 
@@ -113,6 +116,12 @@ class Tilt(unittest.TestCase):
         hint = rules.tilt_hint(tilted, None)
         self.assertEqual(hint.note, "40도면 18T 가능")
         self.assertEqual(rules.tilt_hint(box_points(30, 30, 30), None).note, "")       # 어떻게 돌려도 안 들어감
+
+    def test_tall_part_is_not_laid_down(self):
+        """스크류 홀 임플란트 왁스업(높이 17.1, 협설 11) — 눕히면 16T 에 들어가도 **선 높이대로 22T** (2026-12-11)"""
+        pts = box_points(25.8, 11.0, 17.1)
+        v = rules.judge("w.stl", rules.Entry("w.stl", 17.1, [24, 25, 26]), None, pts)
+        self.assertEqual((v.size, v.folder, v.manual), (22, "쉐이드없음_22T", False))
 
 
 class Shades(unittest.TestCase):
@@ -210,6 +219,30 @@ class Sort(unittest.TestCase):
     def run_once(self, s=None):
         return mill_sort.sweep(s or self.s, {}, say=self.said.append, settle=False)
 
+    def test_abutment_stays_out_of_the_mill(self):
+        """어버트먼트는 밀링기로 안 갑니다 — 보내기 폴더의 「어버트먼트 외주」에 constructionInfo 와 함께 (2026-12-11)"""
+        p = self.drop("x-26-abutment_cad.stl", 9.6, [26])
+        info = next((self.cad / "case_x-26-abutment_cad").glob("*.constructionInfo"))
+        info.write_text(info.read_text(encoding="utf-8").replace("<PartType>Crown", "<PartType>Abutment"), encoding="utf-8")
+        self.run_once()
+        folder = self.out / mill_sort.ABUTMENT_DIR
+        self.assertTrue((folder / p.name).exists())
+        self.assertEqual(len(list(folder.glob("*.constructionInfo"))), 1)
+        self.assertEqual([d.name for d in self.cam.iterdir() if d.is_dir()], [])   # CAM 쪽엔 아무것도 없음
+        self.assertFalse(p.exists())
+
+    def test_waxup_goes_to_the_mill(self):
+        """왁스업은 크라운처럼 블록으로 (사용자 "왁스업 파일도 밀링기에 보낼 거고")"""
+        self.drop("x-26-27-waxup_slm_cad.stl", 8.47, [26, 27])
+        self.run_once()
+        self.assertEqual(len(list(self.cam.glob("*_12T/x-26-27-waxup_slm_cad.stl"))), 1)
+
+    def test_abutment_by_part_type_first(self):
+        E = rules.Entry
+        self.assertTrue(mill_sort.is_abutment(E("a.stl", 9, [26], "Abutment")))
+        self.assertFalse(mill_sort.is_abutment(E("x-abutment_cad.stl", 9, [26], "Crown")))   # 종류가 적혀 있으면 그쪽
+        self.assertTrue(mill_sort.is_abutment(E("x-abutment_cad.stl", 9, [26], "")))
+
     def test_sorted_into_shade_and_thickness(self):
         self.drop("a-24.stl", 8.47, [24], {"teeth": [{"number": 24, "cervical": "A2", "incisal": "A2"}]})
         self.run_once()
@@ -227,10 +260,11 @@ class Sort(unittest.TestCase):
         self.assertTrue((self.cam / "쉐이드없음_12T" / "b-47.stl").exists())
 
     def test_over_18t_goes_manual_with_reason(self):
-        self.drop("c-bridge.stl", 20.5, [13, 12, 11, 21, 22, 23])
+        write_case(self.cad, "case_c", [("c-bridge.stl", 26.0, [13, 12, 11, 21, 22, 23])])
+        write_stl(self.out / "c-bridge.stl", box_points(40, 27, 26.0))     # 어느 쪽으로 눕혀도 넘음
         self.run_once()
         self.assertTrue((self.out / "수동 확인" / "c-bridge.stl").exists())
-        self.assertIn("18T 초과", (self.out / "수동 확인" / "c-bridge.txt").read_text(encoding="utf-8"))
+        self.assertIn("30T 초과", (self.out / "수동 확인" / "c-bridge.txt").read_text(encoding="utf-8"))
         self.assertEqual(list(self.cam.iterdir()), [])
 
     def test_unknown_case_goes_manual(self):
@@ -279,8 +313,43 @@ class Sort(unittest.TestCase):
         self.drop("e-17.stl", flat, [17], tilt=0)
         write_stl(self.out / "e-17.stl", pts)
         self.run_once()
-        self.assertTrue((self.cam / "쉐이드없음_16T" / "e-17(14T가능_15도).stl").exists())
-        self.assertTrue((self.out / "완료" / "e-17.stl").exists())   # 원본 이름은 그대로
+        # ★ STL 이름은 안 바꿉니다 — constructionInfo 가 그 이름으로 짝을 찾습니다 (2026-12-10).
+        #   표시는 옆 메모 파일의 이름에 붙습니다
+        folder = self.cam / "쉐이드없음_16T"
+        self.assertTrue((folder / "e-17.stl").exists())
+        self.assertTrue((folder / "e-17(14T가능_15도).txt").exists())
+        self.assertTrue((self.out / "완료" / "e-17.stl").exists())
+
+    def test_construction_info_goes_along(self):
+        self.drop("b-47.stl", 7.74, [47])
+        self.run_once()
+        folder = next(d for d in self.cam.iterdir() if d.is_dir())
+        infos = list(folder.glob("*.constructionInfo"))
+        self.assertEqual(len(infos), 1)
+        src = next((self.cad / "case_b-47").glob("*.constructionInfo"))
+        self.assertEqual(infos[0].read_bytes(), src.read_bytes())   # 손대지 않고 그대로
+        self.assertTrue((folder / "b-47.stl").exists())
+
+    def test_init_fills_folders_and_keeps_numbers(self):
+        import json  # noqa: PLC0415
+        f = self.out.parent / "set.json"
+        f.write_text(json.dumps({"수축배율": 1.3}), encoding="utf-8")
+        mill_sort.write_settings(f, self.out, self.cam / "아직없음", self.cad)
+        got = mill_sort.load_settings(f)
+        self.assertEqual((got.outbox, got.cad_data, got.scale), (self.out, self.cad, 1.3))
+        with self.assertRaises(mill_sort.SettingsError):
+            mill_sort.write_settings(f, self.out / "없는폴더", self.cam, self.cad)
+
+    def test_same_info_is_not_written_twice(self):
+        # 한 케이스의 STL 둘이 같은 constructionInfo 를 가리킬 때
+        from test_mill_sort import write_case  # noqa: PLC0415
+        write_case(self.cad, "case_pair", [("p-36.stl", 7.0, [36]), ("p-37.stl", 7.0, [37])], None)
+        for n in ("p-36.stl", "p-37.stl"):
+            write_stl(self.out / n, box_points(8, 8, 7.0))
+        self.run_once()
+        folder = next(d for d in self.cam.iterdir() if d.is_dir())
+        self.assertEqual(len(list(folder.glob("*.constructionInfo"))), 1)
+        self.assertEqual(len(list(folder.glob("*.stl"))), 2)
 
     def test_dry_run_moves_nothing(self):
         p = self.drop("b-47.stl", 7.74, [47])
@@ -303,7 +372,7 @@ class SettingsFile(unittest.TestCase):
             path = Path(d) / "mill_sort.json"
             with self.assertRaises(mill_sort.SettingsError):
                 mill_sort.load_settings(path)
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["수축배율"], 1.25)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["수축배율"], 1.24)
             with self.assertRaises(mill_sort.SettingsError) as e:
                 mill_sort.load_settings(path)
             self.assertIn("보내기폴더", str(e.exception))
